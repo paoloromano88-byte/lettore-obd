@@ -10,7 +10,9 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 - **Auto**: telaio (VIN) decodificato, test di autodiagnosi per la revisione, contatori (km dalla cancellazione codici, contachilometri), dati della centralina.
 - **Tutti i dati** che la centralina fornisce.
 - **Prestazioni**: 0-50, 0-100, 60-100, 80-120, 400 m, frenata 100-0.
-- **Viaggi** salvati nel telefono, con consumo, costo e CO₂, GPS facoltativo, esportazione CSV/GPX/JSON.
+- **Viaggi** salvati nel telefono, con consumo, costo e CO₂, GPS facoltativo, **mappa del percorso** colorata per velocità, consumo o giri (OpenStreetMap), esportazione CSV/GPX/JSON.
+- **Referto PDF** per il meccanico: veicolo, codici di errore, fermo immagine, test di autodiagnosi, valori del motore, contatori e manutenzione.
+- **Libretto di manutenzione**: scadenze a data e/o a km (tagliando, revisione, bollo, assicurazione, gomme…), storico con costi, avviso all'apertura; km dal contachilometri dell'auto o inseriti a mano.
 - **Allarmi** (acqua, olio, giri, batteria, velocità) con suono e voce.
 - **HUD** da riflettere sul parabrezza, **Terminale** per i comandi diretti.
 - Lettura veloce (più PID per richiesta su CAN, con ripiego automatico), ricollegamento automatico, tema chiaro/scuro, funzionamento offline.
@@ -19,8 +21,10 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 ## Struttura
 `index.html`, `stile.css`, `sw.js` (offline) e i moduli in `js/`:
 `app.js` (interfaccia e logica), `elm.js` (dialogo ELM327 e servizi OBD), `pid.js` (tabella PID), `dtc.js` (codici errore),
-`vin.js` (telaio), `trasporti.js` (Bluetooth e USB), `demo.js` (simulatore), `archivio.js` (viaggi in IndexedDB), `grafico.js`, `registro.js`.
+`vin.js` (telaio), `trasporti.js` (Bluetooth e USB), `demo.js` (simulatore), `archivio.js` (viaggi in IndexedDB), `grafico.js`, `registro.js`,
+`mappa.js` (mappa dei viaggi), `referto.js` (PDF), `manutenzione.js` (libretto).
+Librerie incluse in `lib/` (con le loro licenze): Leaflet 1.9.4 e jsPDF 2.5.2.
 
-Nessuna libreria esterna e nessuna compilazione: si pubblica così com'è (GitHub Pages). La pagina va aperta da `https://`.
+Nessun server e nessuna compilazione: si pubblica così com'è (GitHub Pages). La pagina va aperta da `https://`.
 
 Non usare il telefono mentre si guida.

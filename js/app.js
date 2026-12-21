@@ -11,8 +11,14 @@ import {
 } from './elm.js';
 import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js';
 import { miniGrafico, graficoCompleto } from './grafico.js';
+import { mostraMappa, legenda, SCALE } from './mappa.js';
+import { creaRefertoPDF, condividiPDF } from './referto.js';
+import {
+  inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
+  statoVoce, datiManutenzione
+} from './manutenzione.js';
 
-export const VERSIONE = '2.0.0';
+export const VERSIONE = '2.1.0';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -142,6 +148,7 @@ function mostraScheda(nome) {
   if (nome === 'dati') preparaTabDati();
   if (nome === 'grafici') preparaGrafici();
   if (nome === 'prestazioni') disegnaPrestazioni();
+  if (nome === 'manutenzione') disegnaManutenzione();
   disegna();
 }
 
@@ -161,7 +168,7 @@ async function collega(tipo) {
     aggiornaPulsanti();
     impostaStato('Collegato: ' + stato.nome, 'ok');
     if (imp.schermo) attivaSchermo(true);
-    if (imp.gps) avviaGPS();
+    if (imp.gps && tipo !== 'demo') avviaGPS();
     nuovoViaggio();
     preparaCruscotto();
     if (schedaAttiva === 'dati') preparaTabDati();
@@ -368,7 +375,25 @@ function aggiungiStoria(id, v) {
   while (a.length && a[0].t < t - STORIA_MS) a.shift();
 }
 
+// In «Prova senza auto» con il GPS attivo, la posizione è simulata seguendo la velocità.
+let gpsFinto = null;
+function simulaGPS() {
+  const ora = Date.now(), v = stato.valori['0D'] || 0;
+  if (!gpsFinto) gpsFinto = { lat: 45.4642, lon: 9.19, rotta: 40, t: ora };
+  const dt = (ora - gpsFinto.t) / 1000;
+  gpsFinto.t = ora;
+  if (dt <= 0 || dt > 5) return;
+  gpsFinto.rotta += (Math.sin(ora / 9000) * 25 + (v < 40 ? 15 : 0) * Math.sin(ora / 2500)) * dt / 4;
+  const metri = v / 3.6 * dt, r = gpsFinto.rotta * Math.PI / 180;
+  gpsFinto.lat += metri * Math.cos(r) / 111320;
+  gpsFinto.lon += metri * Math.sin(r) / (111320 * Math.cos(gpsFinto.lat * Math.PI / 180));
+  const nuovo = { lat: Math.round(gpsFinto.lat * 1e6) / 1e6, lon: Math.round(gpsFinto.lon * 1e6) / 1e6, v, acc: 5, t: ora };
+  if (stato.gps && viaggio) viaggio.kmGPS += distanzaKm(stato.gps, nuovo);
+  stato.gps = nuovo;
+}
+
 function dopoLettura() {
+  if (trasporto && trasporto.tipo === 'demo' && imp.gps) simulaGPS();
   for (const id of Object.keys(CALCOLATI)) {
     if (id === 'batteria') continue;
     const v = CALCOLATI[id].valore();
@@ -632,8 +657,82 @@ async function cancellaErrori() {
   }
 }
 
+/* ================= Referto PDF ================= */
+async function creaReferto() {
+  const btn = $('btnReferto');
+  btn.disabled = true; btn.textContent = 'Preparo il referto…';
+  try {
+    if (stato.collegato && !ultimoReferto) await leggiErrori();
+    if (stato.collegato && !ultimeInfo) await leggiInfoAuto(true);
+    if (!ultimoReferto && !ultimeInfo) { alert("Collega l'adattatore: il referto si crea dai dati letti dall'auto."); return; }
+    const sezioni = [];
+    const info = ultimeInfo ? righeInfo(ultimeInfo) : null;
+    const man = datiManutenzione();
+    if (info) {
+      const veicolo = info.veicolo.slice();
+      if (!ultimeInfo.valori.A6 && man.km != null) veicolo.splice(4, 0, ['Chilometri (dal libretto)', formato(man.km) + ' km']);
+      sezioni.push({ titolo: 'Veicolo', righe: veicolo });
+    }
+    const r = ultimoReferto;
+    if (r) {
+      const elenco = [...r.memorizzati.map(c => ({ codice: c, tipo: 'memorizzato' })), ...r.inAttesa.map(c => ({ codice: c, tipo: 'in osservazione' })),
+        ...r.permanenti.filter(c => !r.memorizzati.includes(c)).map(c => ({ codice: c, tipo: 'permanente' }))]
+        .map(e => ({ ...e, descrizione: descriviDTC(e.codice) }));
+      sezioni.push({
+        titolo: 'Codici di errore',
+        testo: (r.spia ? 'Spia motore ' + (r.spia.spia ? 'ACCESA' : 'spenta') + '. ' : '') + (elenco.length ? 'Codici trovati: ' + elenco.length + '.' : 'Nessun codice di errore.') +
+          ' Letti il ' + r.data.toLocaleString('it-IT') + '.',
+        elenco
+      });
+      if (r.fermo && r.fermo.valori.length) {
+        sezioni.push({ titolo: 'Fermo immagine (' + r.fermo.codice + ')', testo: 'Valori del motore nel momento in cui il guasto è stato registrato.',
+          righe: r.fermo.valori.map(({ pid, b }) => { const p = PID[pid]; return [p.nome, p.testo ? p.testo(b) : formato(p.f(b), p.dec) + ' ' + p.unita]; }) });
+      }
+    }
+    const st = (r && r.spia) || (ultimeInfo && ultimeInfo.st);
+    if (st && st.monitor.length) {
+      const nonPronti = st.monitor.filter(m => !m.pronto).length;
+      sezioni.push({ titolo: 'Test di autodiagnosi', testo: nonPronti ? nonPronti + ' test non ancora completati.' : 'Tutti i test sono completati.',
+        righe: st.monitor.map(m => [m.nome, m.pronto ? 'completato' : 'da completare']) });
+    }
+    if (stato.collegato) {
+      const attuali = Object.keys(stato.valori).filter(p => PID[p] && PID[p].f && Date.now() - (stato.aggiornato[p] || 0) < 60000).sort()
+        .map(p => [PID[p].nome, formato(stato.valori[p], PID[p].dec) + ' ' + PID[p].unita]);
+      if (stato.batteria) attuali.unshift(['Tensione batteria (adattatore)', formato(stato.batteria, 1) + ' V']);
+      if (attuali.length) sezioni.push({ titolo: 'Valori del motore adesso', righe: attuali });
+    }
+    if (info) {
+      sezioni.push({ titolo: 'Contatori', righe: info.contatori });
+      sezioni.push({ titolo: 'Centralina motore', righe: info.centralina });
+    }
+    if (man.voci.length) {
+      sezioni.push({ titolo: 'Manutenzione', righe: man.voci.map(v => {
+        const s = statoVoce(v);
+        const ultima = [v.ultimaData ? new Date(v.ultimaData + 'T12:00:00').toLocaleDateString('it-IT') : '', v.ultimiKm != null ? formato(v.ultimiKm) + ' km' : ''].filter(Boolean).join(' a ');
+        return [v.nome, (ultima ? 'ultima: ' + ultima : 'mai registrata') + (s.testo ? ' - prossima ' + s.testo : '')];
+      }) });
+    }
+    const auto = vinDecodificato ? vinDecodificato.costruttore + (vinLetto ? ' - ' + vinLetto : '') : (vinLetto || 'Veicolo');
+    const blob = await creaRefertoPDF({ titolo: 'Referto diagnosi OBD', sottotitolo: auto + ' - ' + new Date().toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' }), sezioni });
+    const esito = await condividiPDF(blob, 'referto-obd-' + new Date().toISOString().slice(0, 10) + '.pdf');
+    registra('Referto PDF ' + esito + ' (' + Math.round(blob.size / 1024) + ' KB)');
+  } catch (e) {
+    alert('Referto non creato: ' + testoErrore(e));
+  } finally {
+    btn.disabled = false; btn.textContent = '📄 Referto PDF';
+  }
+}
+
+/* ================= Manutenzione ================= */
+function aggiornaAvvisoManutenzione() {
+  const l = scadenzeVicine();
+  const av = $('avvisoManutenzione');
+  av.hidden = !l.length;
+  if (l.length) av.textContent = '🔧 ' + l.slice(0, 3).map(x => x.voce.nome + ' ' + x.s.testo).join(' · ') + (l.length > 3 ? ' · e altre ' + (l.length - 3) : '') + ' — tocca per aprire';
+}
+
 /* ================= Informazioni sull'auto ================= */
-let vinLetto = '', vinDecodificato = null;
+let vinLetto = '', vinDecodificato = null, ultimeInfo = null;
 async function leggiInfoAuto(automatico) {
   if (!elm) return;
   const btn = $('btnInfoAuto');
@@ -657,6 +756,8 @@ async function leggiInfoAuto(automatico) {
       return { st, valori, vin, nome, cal, cvn };
     });
     vinLetto = info.vin; vinDecodificato = decodificaVIN(info.vin);
+    ultimeInfo = info;
+    if (info.valori.A6 && trasporto && trasporto.tipo !== 'demo') aggiornaKmDaAuto(PID.A6.f(info.valori.A6));
     mostraSpia(info.st);
     disegnaInfoAuto(info);
   } catch (e) {
@@ -676,11 +777,13 @@ function righeTabella(id, righe) {
   });
   if (!tab.children.length) tab.innerHTML = '<tr><td class="vuoto">Dati non disponibili su questa auto.</td></tr>';
 }
-function disegnaInfoAuto(info) {
+function righeInfo(info) {
   const v = info.valori, val = p => (v[p] ? PID[p].f ? PID[p].f(v[p]) : null : null);
   const testo = p => (v[p] && PID[p].testo ? PID[p].testo(v[p]) : '');
   const d = vinDecodificato;
-  righeTabella('tabVeicolo', [
+  const num = (p, suff) => (val(p) != null ? formato(val(p), 0) + suff : '');
+  return {
+    veicolo: [
     ['Numero di telaio (VIN)', info.vin || 'non fornito'],
     ['Costruttore', d ? d.costruttore : ''],
     ['Paese di produzione', d ? d.paese : ''],
@@ -691,9 +794,8 @@ function disegnaInfoAuto(info) {
     ['Protocollo', stato.protocollo],
     ['Adattatore', stato.versioneAdattatore],
     ['Batteria', stato.batteria ? formato(stato.batteria, 1) + ' V' : '']
-  ]);
-  const num = (p, suff) => (val(p) != null ? formato(val(p), 0) + suff : '');
-  righeTabella('tabContatori', [
+    ],
+    contatori: [
     ['Contachilometri', num('A6', ' km')],
     ['Km da quando sono stati cancellati gli errori', num('31', ' km')],
     ['Tempo da quando sono stati cancellati gli errori', val('4E') != null ? durataLunga(val('4E')) : ''],
@@ -701,10 +803,15 @@ function disegnaInfoAuto(info) {
     ['Km percorsi con la spia accesa', num('21', ' km')],
     ['Tempo con la spia accesa', val('4D') != null ? durataLunga(val('4D')) : ''],
     ['Ore di funzionamento del motore', num('7F', ' h')]
-  ]);
-  righeTabella('tabCentralina', [
-    ['Nome', info.nome], ['Calibrazione (software)', info.cal], ['Codice di verifica (CVN)', info.cvn]
-  ]);
+    ],
+    centralina: [['Nome', info.nome], ['Calibrazione (software)', info.cal], ['Codice di verifica (CVN)', info.cvn]]
+  };
+}
+function disegnaInfoAuto(info) {
+  const r = righeInfo(info);
+  righeTabella('tabVeicolo', r.veicolo);
+  righeTabella('tabContatori', r.contatori);
+  righeTabella('tabCentralina', r.centralina);
   const el = $('elencoMonitor');
   el.textContent = '';
   if (info.st) {
@@ -782,6 +889,7 @@ function chiudiViaggio() {
   if (!viaggio) return;
   const v = viaggio;
   viaggio = null;
+  if (!v.demo) aggiungiKmViaggio(v.km);
   if (viaggioDaTenere(v)) salvaViaggio(v).then(() => { if (schedaAttiva === 'viaggi') disegnaElencoViaggi(); });
   else eliminaViaggio(v.id).catch(() => {});
 }
@@ -839,6 +947,23 @@ async function apriViaggio(id) {
   const tab = document.createElement('table'); tab.className = 'tabella'; tab.id = 'tabDettaglio';
   box.append(h, tab);
   righeTabella('tabDettaglio', righeRiepilogo(riepilogo(v)));
+  const conGPS = v.campioni.filter(c => c.lat != null).length >= 2;
+  if (conGPS) {
+    const sel = document.createElement('select');
+    sel.style.marginTop = '12px';
+    sel.innerHTML = Object.entries(SCALE).map(([k, x]) => '<option value="' + k + '">Colora il percorso per: ' + x.nome + '</option>').join('');
+    const div = document.createElement('div'); div.className = 'mappa-viaggio';
+    const leg = document.createElement('div'); leg.className = 'legenda'; leg.innerHTML = legenda('velocita');
+    box.append(sel, div, leg);
+    mostraMappa(div, v, 'velocita').then(m => {
+      if (!m) return;
+      sel.addEventListener('change', () => { m.cambiaScala(sel.value); leg.innerHTML = legenda(sel.value); });
+    }).catch(e => { div.textContent = 'Mappa non disponibile: ' + testoErrore(e); });
+  } else {
+    const n = document.createElement('p'); n.className = 'nota';
+    n.textContent = 'Per vedere il percorso sulla mappa attiva «Registra la posizione GPS nei viaggi» in Impostazioni prima di partire.';
+    box.append(n);
+  }
   const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;height:150px;margin-top:10px';
   box.append(canvas);
   const pul = document.createElement('div'); pul.className = 'pulsanti'; pul.style.marginTop = '10px';
@@ -1169,6 +1294,8 @@ $('finestraGrafico').addEventListener('change', e => { imp.finestra = Number(e.t
 $('btnPausaGrafici').addEventListener('click', e => { graficiInPausa = !graficiInPausa; e.target.textContent = graficiInPausa ? '▶️ Riprendi' : '⏸ Pausa'; });
 $('btnLeggiErrori').addEventListener('click', leggiErrori);
 $('btnCondividiErrori').addEventListener('click', condividiErrori);
+$('btnReferto').addEventListener('click', creaReferto);
+$('avvisoManutenzione').addEventListener('click', () => mostraScheda('manutenzione'));
 $('btnCancellaErrori').addEventListener('click', cancellaErrori);
 $('btnInfoAuto').addEventListener('click', () => leggiInfoAuto(false));
 $('btnPrestazioneReset').addEventListener('click', ricominciaProva);
@@ -1184,12 +1311,12 @@ $('btnEsportaTutto').addEventListener('click', async () => {
   const lista = await elencoViaggi();
   const completi = [];
   for (const v of lista) completi.push(await leggiViaggio(v.id));
-  scarica('viaggi-obd.json', JSON.stringify({ versione: VERSIONE, viaggi: completi, prestazioni: risultati }), 'application/json');
+  scarica('dati-obd.json', JSON.stringify({ versione: VERSIONE, viaggi: completi, prestazioni: risultati, manutenzione: datiManutenzione() }), 'application/json');
 });
 $('btnAzzeraTutto').addEventListener('click', async () => {
   if (!confirm('Cancellare tutti i viaggi, i risultati delle prove e le impostazioni?')) return;
   for (const v of await elencoViaggi()) await eliminaViaggio(v.id);
-  localStorage.removeItem('obd-impostazioni'); localStorage.removeItem('obd-prestazioni');
+  ['obd-impostazioni', 'obd-prestazioni', 'obd-manutenzione'].forEach(k => localStorage.removeItem(k));
   location.reload();
 });
 document.addEventListener('visibilitychange', () => {
@@ -1203,6 +1330,8 @@ window.addEventListener('unhandledrejection', e => registra('Errore non gestito:
 registra('Lettore OBD ' + VERSIONE + ' — ' + navigator.userAgent + ' — Bluetooth ' + (navigator.bluetooth ? 'disponibile' : 'assente'));
 preparaImpostazioni();
 preparaCruscotto();
+inizializzaManutenzione({ kmAuto: () => (stato.valori.A6 != null ? stato.valori.A6 : null), alCambio: aggiornaAvvisoManutenzione });
+aggiornaAvvisoManutenzione();
 aggiornaPulsanti();
 if (!navigator.bluetooth) {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);

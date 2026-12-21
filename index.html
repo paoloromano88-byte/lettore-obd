@@ -25,6 +25,7 @@
 </header>
 
 <div id="avvisoBrowser" class="avviso rosso" hidden></div>
+<div id="avvisoManutenzione" class="avviso" hidden style="cursor:pointer"></div>
 <div id="avvisoAggiornamento" class="avviso blu" hidden>È disponibile una versione nuova. <button class="piccolo" id="btnAggiorna">Aggiorna ora</button></div>
 
 <div class="pulsanti">
@@ -44,6 +45,7 @@
   <button data-scheda="dati">Tutti i dati</button>
   <button data-scheda="prestazioni">Prestazioni</button>
   <button data-scheda="viaggi">Viaggi</button>
+  <button data-scheda="manutenzione">Manutenzione</button>
   <button data-scheda="terminale">Terminale</button>
   <button data-scheda="impostazioni">Impostazioni</button>
 </nav>
@@ -82,6 +84,7 @@
   <div class="pulsanti" style="margin-top:12px">
     <button class="primario" id="btnLeggiErrori" disabled>Leggi errori</button>
     <button id="btnCondividiErrori" disabled>Condividi</button>
+    <button id="btnReferto">📄 Referto PDF</button>
     <button class="pericolo" id="btnCancellaErrori" disabled>Cancella errori</button>
   </div>
   <div class="elenco" id="elencoErrori"><div class="vuoto">Premi «Leggi errori» con il quadro acceso.</div></div>
@@ -139,6 +142,27 @@
   <div class="elenco" id="elencoViaggi"><div class="vuoto">Nessun viaggio salvato.</div></div>
   <div id="dettaglioViaggio"></div>
   <p class="nota">I viaggi restano salvati in questo telefono, in questo browser. Il consumo è una stima: per tararlo confrontalo con un pieno e regola la correzione in Impostazioni.</p>
+</section>
+
+<!-- MANUTENZIONE -->
+<section class="scheda" id="manutenzione">
+  <h2>Chilometri dell'auto</h2>
+  <div class="riquadro" style="min-height:0">
+    <div id="manKmInfo"></div>
+    <div class="pulsanti" style="margin:10px 0 0">
+      <input type="number" id="manKm" placeholder="Km attuali" min="0" step="1" style="flex:1;min-width:120px">
+      <button id="btnManKm">Aggiorna km</button>
+    </div>
+  </div>
+  <h2>Scadenze e interventi</h2>
+  <div class="elenco" id="manElenco"></div>
+  <div class="pulsanti" style="margin-top:12px">
+    <select id="manModello" style="flex:1;min-width:0"></select>
+    <button class="primario" id="btnManAggiungi">Aggiungi</button>
+  </div>
+  <p class="nota">Ogni voce può scadere a una data, a un chilometraggio o al primo dei due. Quando fai l'intervento premi «✓ Fatto»: la prossima scadenza si calcola da sola e l'intervento resta nello storico, con il costo.<br>
+  Se l'auto fornisce il contachilometri, i km si aggiornano da soli quando colleghi l'adattatore; altrimenti scrivili tu: poi si aggiungono i km dei viaggi registrati.<br>
+  L'avviso delle scadenze compare in alto quando apri l'app (senza server non possono arrivare notifiche ad app chiusa).</p>
 </section>
 
 <!-- TERMINALE -->
@@ -214,8 +238,8 @@
 
   <h2>Dati</h2>
   <div class="pulsanti">
-    <button id="btnEsportaTutto">Esporta tutti i viaggi (JSON)</button>
-    <button class="pericolo" id="btnAzzeraTutto">Cancella viaggi e impostazioni</button>
+    <button id="btnEsportaTutto">Esporta viaggi e manutenzione (JSON)</button>
+    <button class="pericolo" id="btnAzzeraTutto">Cancella tutti i dati</button>
   </div>
   <p class="nota" id="infoVersione"></p>
 </section>
