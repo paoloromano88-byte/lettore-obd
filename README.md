@@ -5,6 +5,7 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 
 ## Funzioni
 - **Cruscotto personalizzabile**: oltre 80 grandezze standard più valori calcolati (consumo istantaneo e medio, pressione turbo, coppia e potenza se disponibili, autonomia, costo del viaggio), ognuna con mini grafico.
+- **Mappa e navigatore**: posizione dal vivo con direzione e strada fatta, viste Strade / Satellite / Notte, ricerca della destinazione, percorso con ora di arrivo e costo del carburante, indicazioni a voce in italiano con ricalcolo, modalità guida a schermo intero con i dati dell'auto, distributori / officine / parcheggi vicini, destinazioni recenti, apertura in Apple Mappe o Google Maps.
 - **Grafici** in tempo reale fino a 4 grandezze, finestra da 30 s a 10 min.
 - **Errori**: memorizzati, in osservazione e permanenti, con descrizione in italiano, **urgenza, se si può guidare, cause probabili e cosa fare**, fermo immagine, ricerca online, condivisione e cancellazione.
 - **Salute di motore e batteria**: batteria a riposo, ricarica dell'alternatore, miscela, termostato, minimo; **test della batteria all'avviamento**.
@@ -27,10 +28,12 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 `app.js` (interfaccia e logica), `elm.js` (dialogo ELM327 e servizi OBD), `pid.js` (tabella PID), `dtc.js` (codici errore),
 `vin.js` (telaio), `trasporti.js` (Bluetooth e USB), `demo.js` (simulatore), `archivio.js` (viaggi in IndexedDB), `grafico.js`, `registro.js`,
 `mappa.js` (mappa dei viaggi), `referto.js` (PDF), `manutenzione.js` (libretto), `profili.js` (più auto), `rifornimenti.js`, `statistiche.js`,
-`salute.js` (controlli e test batteria), `guida.js` (punteggio), `consigli.js` (consigli sui codici), `preparatore.js` (registrazione e confronto).
+`salute.js` (controlli e test batteria), `guida.js` (punteggio), `consigli.js` (consigli sui codici), `preparatore.js` (registrazione e confronto), `navigatore.js` (mappa dal vivo e navigatore).
 Librerie incluse in `lib/` (con le loro licenze): Leaflet 1.9.4 e jsPDF 2.5.2.
 
-Nessun server e nessuna compilazione: si pubblica così com'è (GitHub Pages). La pagina va aperta da `https://`.
+Servizi esterni usati solo dalla mappa: tessere OpenStreetMap, Esri (satellite) e CARTO (notte), ricerca Nominatim, percorsi OSRM, luoghi Overpass.
+
+Nessun server proprio e nessuna compilazione: si pubblica così com'è (GitHub Pages). La pagina va aperta da `https://`.
 
 L'app legge soltanto: non modifica la centralina.
 

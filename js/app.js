@@ -21,14 +21,15 @@ import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
 } from './profili.js';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti } from './rifornimenti.js';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js';
 import { disegnaStatistiche } from './statistiche.js';
 import { MonitorSalute, valutaAvviamento } from './salute.js';
 import { punteggioGuida } from './guida.js';
 import { consiglioDTC, NOMI_URGENZA } from './consigli.js';
 import { Registrazione, confrontoConfigurazioni } from './preparatore.js';
 
-export const VERSIONE = '3.0.0';
+export const VERSIONE = '3.1.0';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -41,10 +42,10 @@ const PREDEFINITE = {
   grafici: ['0C', '0D', '05', 'consumoOra'], finestra: 60,
   soglie: { acqua: 108, olio: 135, giri: 0, batteria: 0, velocita: 0 },
   suoni: true, voce: false, protocollo: '0', veloce: true, riconnessione: true, baud: 38400,
-  tema: 'scuro', gps: false, schermo: true, test: '0-100', etichetta: 'originale'
+  tema: 'scuro', gps: false, schermo: true, test: '0-100', etichetta: 'originale', strato: 'strade', voceNav: true
 };
 // Le impostazioni dello schermo e del collegamento valgono per tutte le auto; le altre sono di ogni auto.
-const GLOBALI = ['tema', 'suoni', 'voce', 'schermo', 'gps', 'riconnessione', 'veloce', 'baud'];
+const GLOBALI = ['tema', 'suoni', 'voce', 'schermo', 'gps', 'riconnessione', 'veloce', 'baud', 'strato', 'voceNav'];
 const CHIAVE_IMP = chiaveAuto('obd-impostazioni');
 let imp = carica(CHIAVE_IMP, {});
 imp = { ...PREDEFINITE, ...imp, ...(carica('obd-globali', null) || {}), soglie: { ...PREDEFINITE.soglie, ...(imp.soglie || {}) } };
@@ -160,6 +161,7 @@ function aggiornaPulsanti() {
 }
 let schedaAttiva = 'cruscotto';
 function mostraScheda(nome) {
+  if (schedaAttiva === 'mappa' && nome !== 'mappa') chiudiMappa();
   schedaAttiva = nome;
   document.querySelectorAll('#schede button').forEach(x => x.classList.toggle('attiva', x.dataset.scheda === nome));
   document.querySelectorAll('section.scheda').forEach(s => s.classList.toggle('attiva', s.id === nome));
@@ -172,6 +174,7 @@ function mostraScheda(nome) {
   if (nome === 'pieni') disegnaPieni();
   if (nome === 'viaggi') disegnaParcheggio();
   if (nome === 'auto') disegnaSalute();
+  if (nome === 'mappa') apriMappa();
   disegna();
 }
 
@@ -418,6 +421,7 @@ function simulaGPS() {
   const nuovo = { lat: Math.round(gpsFinto.lat * 1e6) / 1e6, lon: Math.round(gpsFinto.lon * 1e6) / 1e6, v, acc: 5, t: ora };
   if (stato.gps && viaggio) viaggio.kmGPS += distanzaKm(stato.gps, nuovo);
   stato.gps = nuovo;
+  puntoGPS(nuovo, true);
 }
 
 function dopoLettura() {
@@ -1621,6 +1625,7 @@ function disegna() {
   else if (schedaAttiva === 'viaggi') disegnaViaggio();
   if (schedaAttiva === 'terminale' && registroDaRidisegnare) { registroDaRidisegnare = false; disegnaRegistro(); }
   if (hudAperto) disegnaHUD();
+  if (schedaAttiva === 'mappa' || navigazioneAttiva()) aggiornaNavigatore();
 }
 setInterval(disegna, 250);
 
@@ -1714,6 +1719,31 @@ inizializzaRifornimenti({
   alCambio: () => { if (schedaAttiva === 'pieni') viaggiAuto(false).then(v => disegnaStatistiche({ viaggi: v, rifornimenti: datiRifornimenti(), manutenzione: datiManutenzione() })); }
 });
 preparaAuto();
+inizializzaNavigatore({
+  demo: () => !!(trasporto && trasporto.tipo === 'demo'),
+  dati: () => ({ vel: stato.collegato ? stato.valori['0D'] : null, giri: stato.collegato ? stato.valori['0C'] : null, acqua: stato.collegato ? stato.valori['05'] : null,
+    consumo: stato.collegato ? CALCOLATI.consumoIst.valore() : null, lh: stato.collegato ? litriOra() : null }),
+  // Consumo per il costo del percorso: quello reale dei pieni, se c'è, altrimenti quello medio del viaggio.
+  consumo: () => {
+    const t = trattiConsumo().slice(-3);
+    if (t.length) return t.reduce((a, x) => a + x.litri, 0) / t.reduce((a, x) => a + x.km, 0) * 100;
+    const m = CALCOLATI.consumoMedio.valore();
+    return m && viaggio && viaggio.km > 5 ? m : null;
+  },
+  prezzo: () => imp.prezzo,
+  carburante: () => (stato.collegato && stato.valori['2F'] != null && imp.serbatoio ? stato.valori['2F'] / 100 * imp.serbatoio : null),
+  unita: () => (CARBURANTI[imp.carburante] || CARBURANTI.benzina).unita,
+  // La posizione della mappa serve anche ai viaggi, se il GPS dei viaggi non è già acceso.
+  alPunto: p => {
+    if (!stato.collegato || idGPS != null || (trasporto && trasporto.tipo === 'demo')) return;
+    if (stato.gps && viaggio && p.acc < 50) { const d = distanzaKm(stato.gps, p); if (d > 0.005 && d < 1) viaggio.kmGPS += d; }
+    stato.gps = p;
+  },
+  schermo: () => attivaSchermo(true),
+  registra,
+  strato: imp.strato, salvaStrato: v => { imp.strato = v; salvaImp(); },
+  voce: imp.voceNav, salvaVoce: v => { imp.voceNav = v; salvaImp(); }
+});
 aggiornaAvvisoManutenzione();
 aggiornaPulsanti();
 if (!navigator.bluetooth) {

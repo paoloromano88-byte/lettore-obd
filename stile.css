@@ -153,3 +153,34 @@ details.consigli summary { cursor: pointer; color: var(--accento); }
 details.consigli ul { margin: 6px 0; padding-left: 20px; color: var(--tenue); }
 details.consigli p { color: var(--testo); }
 .punteggio { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* Mappa dal vivo e navigatore */
+.mappa-viva { position: relative; height: 62vh; min-height: 340px; border-radius: 14px; overflow: hidden; border: 1px solid var(--bordo); background: var(--pannello2); }
+#mappaViva { position: absolute; inset: 0; }
+.mappa-viva.guida { position: fixed; inset: 0; height: auto; border-radius: 0; border: 0; z-index: 30; }
+body.senza-scorrimento { overflow: hidden; }
+.pos-icona { background: none; border: 0; }
+.freccia-pos { width: 34px; height: 34px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,.45); position: relative; transition: transform .4s; }
+.freccia-pos::after { content: ''; position: absolute; left: 50%; top: 4px; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 13px solid #fff; border-top: 0; }
+.segno-dest { font-size: 30px; line-height: 30px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
+.segno-vicino { width: 30px; height: 30px; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
+.nav-indicazione { position: absolute; top: calc(env(safe-area-inset-top) * 0 + 8px); left: 8px; right: 60px; z-index: 500; background: #0f6b3a; color: #fff;
+  border-radius: 14px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.mappa-viva.guida .nav-indicazione { top: calc(env(safe-area-inset-top) + 8px); }
+.nav-freccia { font-size: 40px; line-height: 1; font-weight: 800; min-width: 44px; text-align: center; }
+.nav-testo b { display: block; font-size: 24px; }
+.nav-testo span { display: block; font-size: 16px; line-height: 1.25; }
+.nav-testo small { display: block; font-size: 13px; opacity: .85; margin-top: 2px; }
+.nav-comandi { position: absolute; top: 8px; right: 8px; z-index: 500; display: flex; flex-direction: column; gap: 6px; }
+.mappa-viva.guida .nav-comandi { top: calc(env(safe-area-inset-top) + 8px); }
+.nav-comandi button { width: 44px; height: 44px; padding: 0; border-radius: 12px; background: var(--pannello); font-size: 20px; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.nav-comandi button.attivo { background: var(--accento); border-color: var(--accento); }
+.nav-dati { position: absolute; left: 8px; bottom: 8px; right: 60px; z-index: 500; display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; pointer-events: none; }
+.mappa-viva.guida .nav-dati { bottom: calc(env(safe-area-inset-bottom) + 8px); }
+.nav-dati > div { background: var(--pannello); border: 1px solid var(--bordo); border-radius: 12px; padding: 4px 8px; font-weight: 700; font-size: 18px;
+  font-variant-numeric: tabular-nums; box-shadow: 0 1px 6px rgba(0,0,0,.3); display: flex; align-items: baseline; gap: 3px; }
+.nav-dati > div.grande { font-size: 30px; }
+.nav-dati small { font-size: 11px; font-weight: 400; color: var(--tenue); }
+.nav-dati .arrivo { font-size: 14px; }
+.leaflet-control-attribution { font-size: 9px !important; }
+#navCerca { font-family: inherit; text-transform: none; background: var(--pannello2); border: 1px solid var(--bordo); border-radius: 8px; padding: 8px 10px; color: var(--testo); -webkit-appearance: none; appearance: none; }

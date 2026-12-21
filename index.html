@@ -41,6 +41,7 @@
 
 <nav id="schede">
   <button data-scheda="cruscotto" class="attiva">Cruscotto</button>
+  <button data-scheda="mappa">Mappa</button>
   <button data-scheda="grafici">Grafici</button>
   <button data-scheda="errori">Errori</button>
   <button data-scheda="auto">Auto</button>
@@ -62,6 +63,57 @@
   </div>
   <div class="editor" id="editorCruscotto" hidden></div>
   <p class="nota">Tocca un riquadro per vederne il grafico. Il consumo è stimato dai dati del motore: imposta il tipo di carburante e la cilindrata in Impostazioni.</p>
+</section>
+
+<!-- MAPPA E NAVIGATORE -->
+<section class="scheda" id="mappa">
+  <div class="riga-comando">
+    <input type="search" id="navCerca" placeholder="Dove vuoi andare? (indirizzo, luogo…)" autocomplete="off" enterkeyhint="search">
+    <button class="primario" id="btnNavCerca">Cerca</button>
+  </div>
+  <div id="navRecenti" class="pulsanti"></div>
+  <div id="navRisultati" class="elenco" style="margin-bottom:10px"></div>
+  <div id="contenitoreMappa" class="mappa-viva">
+    <div id="mappaViva"></div>
+    <div id="navIndicazione" class="nav-indicazione" hidden>
+      <div class="nav-freccia" id="navFreccia">↑</div>
+      <div class="nav-testo"><b id="navDist"></b><span id="navTesto"></span><small id="navPoi"></small></div>
+    </div>
+    <div class="nav-comandi">
+      <button id="btnStrato" title="Cambia vista">🗺️</button>
+      <button id="btnSegui" title="Segui la mia posizione">🎯</button>
+      <button id="btnGuida" title="Modalità guida a schermo intero">⛶</button>
+    </div>
+    <div class="nav-dati">
+      <div class="grande"><span id="navVel">–</span><small id="navVelFonte">km/h</small></div>
+      <div><span id="navConsumo">–</span><small id="navConsumoU">L/100</small></div>
+      <div><span id="navGiri">–</span><small>giri</small></div>
+      <div><span id="navAcqua">–</span><small>°C</small></div>
+      <div class="arrivo"><span id="navArrivo">GPS…</span></div>
+    </div>
+  </div>
+  <div id="navStato" class="nota"></div>
+  <div id="navRiepilogo" class="riquadro" style="min-height:0;margin-top:10px" hidden>
+    <b id="navDestinazione"></b>
+    <div id="navInfo" class="nota" style="margin-top:4px"></div>
+    <div id="navCarburante" class="avviso" style="margin:8px 0 0" hidden></div>
+    <div class="pulsanti" style="margin:10px 0 0">
+      <button class="primario" id="btnNavAvvia">▶ Avvia navigazione</button>
+      <button class="pericolo" id="btnNavFerma" hidden>■ Ferma</button>
+      <button id="btnNavVoce">🔊 Voce</button>
+      <a id="lnkNavApple" class="pulsante" target="_blank" rel="noopener">Apple Mappe</a>
+      <a id="lnkNavGoogle" class="pulsante" target="_blank" rel="noopener">Google Maps</a>
+    </div>
+  </div>
+  <h2>Cerca vicino</h2>
+  <div class="pulsanti">
+    <button data-vicino="fuel">⛽ Distributori</button>
+    <button data-vicino="car_repair">🔧 Officine</button>
+    <button data-vicino="parking">🅿️ Parcheggi</button>
+  </div>
+  <p class="nota">Tieni premuto un punto della mappa per andarci. 🗺️ cambia la vista (Strade, Satellite, Notte), 🎯 torna sulla tua posizione, ⛶ apre la modalità guida a schermo intero.<br>
+  Mappa, ricerca e percorsi usano internet (dati del telefono). Il percorso è calcolato con OpenStreetMap: per i viaggi importanti o in zone sconosciute usa anche Apple Mappe o Google Maps, che conoscono traffico e lavori in corso.<br>
+  Dati © OpenStreetMap e collaboratori (ricerca Nominatim, percorsi OSRM, luoghi Overpass); immagini satellitari © Esri.</p>
 </section>
 
 <!-- GRAFICI -->

@@ -1,7 +1,7 @@
 // Mappa del percorso di un viaggio (Leaflet + OpenStreetMap), colorata per velocità, consumo o giri.
 
 let caricamento = null;
-function caricaLeaflet() {
+export function caricaLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   if (caricamento) return caricamento;
   caricamento = new Promise((ok, ko) => {
