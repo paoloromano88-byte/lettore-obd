@@ -179,35 +179,79 @@ function registra(testo) {
 }
 
 /* ---------- Trasporto Bluetooth LE ---------- */
-// Servizi usati dagli adattatori ELM327 BLE più diffusi.
-const SERVIZI_BLE = [0xfff0, 0xffe0, 0x18f0, 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+// Servizi usati dagli adattatori ELM327 BLE più diffusi (UUID completi: Bluefy non accetta le forme brevi).
+const breve = n => '0000' + n + '-0000-1000-8000-00805f9b34fb';
+const SERVIZI_BLE = [breve('fff0'), breve('ffe0'), breve('18f0'), 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+
+// Testo leggibile di qualsiasi errore (alcuni browser non danno un oggetto Error).
+function testoErrore(e) {
+  if (e == null) return 'errore senza descrizione';
+  if (typeof e === 'string') return e;
+  const parti = [e.name, e.message, e.code].filter(x => x !== undefined && x !== null && x !== '');
+  if (parti.length) return parti.join(' — ');
+  let j = ''; try { j = JSON.stringify(e); } catch (x) {}
+  return j && j !== '{}' ? j : 'errore senza descrizione (' + Object.prototype.toString.call(e) + ')';
+}
 
 class TrasportoBLE {
-  async connetti() {
-    this.dispositivo = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVIZI_BLE });
-    this.dispositivo.addEventListener('gattserverdisconnected', () => this.onDisconnesso && this.onDisconnesso());
-    registra('Collegamento a ' + (this.dispositivo.name || 'dispositivo senza nome') + '…');
-    const server = await this.dispositivo.gatt.connect();
-    let servizi = [];
-    try { servizi = await server.getPrimaryServices(); } catch (e) { /* alcuni browser vogliono l'UUID */ }
-    if (!servizi.length) {
-      for (const s of SERVIZI_BLE) { try { servizi.push(await server.getPrimaryService(s)); } catch (e) {} }
+  async scegliDispositivo() {
+    registra('Passo 1: apro l\'elenco dei dispositivi Bluetooth');
+    const inizio = Date.now();
+    try {
+      return await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVIZI_BLE });
+    } catch (e) {
+      registra('Elenco di tutti i dispositivi non riuscito: ' + testoErrore(e));
+      // Se l'errore arriva subito non è stato l'utente ad annullare: riprovo filtrando per servizio.
+      if ((e && e.name === 'NotFoundError') || Date.now() - inizio > 1500) throw e;
+      registra('Passo 1 bis: riprovo cercando solo gli adattatori OBD');
+      return await navigator.bluetooth.requestDevice({
+        filters: SERVIZI_BLE.map(s => ({ services: [s] })), optionalServices: SERVIZI_BLE
+      });
     }
+  }
+  async connetti() {
+    this.passo = 'scelta del dispositivo';
+    this.dispositivo = await this.scegliDispositivo();
+    this.dispositivo.addEventListener('gattserverdisconnected', () => this.onDisconnesso && this.onDisconnesso());
+    registra('Passo 2: collegamento a «' + (this.dispositivo.name || 'senza nome') + '» (id ' + this.dispositivo.id + ')');
+    this.passo = 'collegamento Bluetooth';
+    const server = await this.dispositivo.gatt.connect();
+    registra('Passo 3: collegato, cerco i servizi');
+    this.passo = 'ricerca dei servizi';
+    let servizi = [];
+    try { servizi = await server.getPrimaryServices(); }
+    catch (e) { registra('Elenco completo dei servizi non disponibile: ' + testoErrore(e)); }
+    if (!servizi.length) {
+      for (const s of SERVIZI_BLE) {
+        try { servizi.push(await server.getPrimaryService(s)); }
+        catch (e) { registra('Servizio ' + s.slice(0, 8) + ' assente'); }
+      }
+    }
+    registra('Servizi trovati: ' + (servizi.map(s => s.uuid).join(', ') || 'nessuno'));
+    this.passo = 'ricerca del canale dati';
     for (const s of servizi) {
       let caratteristiche;
-      try { caratteristiche = await s.getCharacteristics(); } catch (e) { continue; }
+      try { caratteristiche = await s.getCharacteristics(); }
+      catch (e) { registra('Caratteristiche di ' + s.uuid + ' non leggibili: ' + testoErrore(e)); continue; }
+      for (const c of caratteristiche) {
+        const pr = c.properties;
+        registra('  ' + c.uuid + ' [' + ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => pr[k]).join(' ') + ']');
+      }
       const rx = caratteristiche.find(c => c.properties.notify || c.properties.indicate);
       const tx = caratteristiche.find(c => c.properties.write || c.properties.writeWithoutResponse);
       if (rx && tx) {
         this.rx = rx; this.tx = tx;
-        registra('Servizio ' + s.uuid + ' — ricezione ' + rx.uuid + ', invio ' + tx.uuid);
+        registra('Uso il servizio ' + s.uuid + ' — ricezione ' + rx.uuid + ', invio ' + tx.uuid);
         break;
       }
     }
-    if (!this.rx) throw new Error("Sull'adattatore non ho trovato il canale dei dati. È un adattatore Bluetooth LE?");
+    if (!this.rx) throw new Error("Sull'adattatore non ho trovato il canale dei dati. Mandami il Registro.");
     const decodificatore = new TextDecoder();
     this.rx.addEventListener('characteristicvaluechanged', e => this.onDati(decodificatore.decode(e.target.value)));
+    this.passo = 'attivazione delle notifiche';
     await this.rx.startNotifications();
+    registra('Passo 4: notifiche attive, parlo con l\'adattatore');
+    this.passo = '';
     return this.dispositivo.name || 'Adattatore';
   }
   async invia(testo) {
@@ -491,7 +535,8 @@ const attendi = ms => new Promise(r => setTimeout(r, ms));
 
 async function collega(demo) {
   trasporto = demo ? new TrasportoDemo() : new TrasportoBLE();
-  trasporto.onDisconnesso = () => { if (trasporto) chiudi('Adattatore scollegato'); };
+  const t = trasporto;
+  trasporto.onDisconnesso = () => { if (trasporto) { registra('Il Bluetooth si è scollegato'); chiudi('Adattatore scollegato'); } };
   try {
     impostaStato('Collegamento…', 'lavoro');
     const nome = await trasporto.connetti();
@@ -513,10 +558,11 @@ async function collega(demo) {
     leggiStatoSpia();
     avviaLettura();
   } catch (e) {
-    registra('Errore: ' + e.message);
-    const annullato = e.name === 'NotFoundError';
+    const passo = t && t.passo ? ' (durante: ' + t.passo + ')' : '';
+    registra('Errore' + passo + ': ' + testoErrore(e));
+    const annullato = e && e.name === 'NotFoundError' && /cancel|annull|chooser/i.test(e.message || '');
     chiudi(annullato ? 'Non collegato' : 'Errore', annullato ? '' : 'errore');
-    if (!annullato) alert(e.message);
+    if (!annullato) alert('Collegamento non riuscito' + passo + ':\n' + testoErrore(e) + '\n\nApri la scheda Registro e premi «Copia registro».');
   }
 }
 
@@ -572,7 +618,7 @@ async function avviaLettura() {
       if (trasporto) impostaStato($('testoStato').textContent.replace(/ — .*/, ''), 'ok');
     } catch (e) {
       lettureFallite++;
-      registra('Lettura non riuscita: ' + e.message);
+      registra('Lettura non riuscita: ' + testoErrore(e));
       if (lettureFallite >= 3) impostaStato('L\'auto non risponde…', 'lavoro');
       await attendi(500);
     }
@@ -684,7 +730,7 @@ async function leggiErrori() {
       if (vin) $('vin').textContent = 'Numero di telaio (VIN): ' + vin;
     }
   } catch (e) {
-    alert('Lettura degli errori non riuscita: ' + e.message);
+    alert('Lettura degli errori non riuscita: ' + testoErrore(e));
   } finally {
     btn.disabled = !elm; btn.textContent = 'Leggi errori';
     if (sospesa && elm) avviaLettura();
@@ -715,7 +761,7 @@ async function cancellaErrori() {
     $('elencoErrori').innerHTML = '<div class="vuoto">Errori cancellati. Premi «Leggi errori» per controllare.</div>';
     await leggiStatoSpia();
   } catch (e) {
-    alert('Cancellazione non riuscita: ' + e.message);
+    alert('Cancellazione non riuscita: ' + testoErrore(e));
   } finally {
     if (sospesa && elm) avviaLettura();
   }
@@ -735,6 +781,9 @@ async function schermoAcceso() {
 }
 
 /* ---------- Avvio ---------- */
+window.addEventListener('error', e => registra('Errore della pagina: ' + testoErrore(e.error || e.message)));
+window.addEventListener('unhandledrejection', e => registra('Errore non gestito: ' + testoErrore(e.reason)));
+registra('Browser: ' + navigator.userAgent + ' — Bluetooth ' + (navigator.bluetooth ? 'disponibile' : 'assente'));
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('attiva', x === b));
   document.querySelectorAll('section').forEach(s => s.classList.toggle('attiva', s.id === b.dataset.scheda));
