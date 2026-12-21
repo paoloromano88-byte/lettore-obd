@@ -22,6 +22,18 @@ export class TrasportoDemo {
     this.ultimo = Date.now();
     this.passo = '';
   }
+  // Test della batteria: simula un avviamento 2,5 s dopo la richiesta.
+  simulaAvviamento() { this.avvio = Date.now() + 2500; }
+  tensione() {
+    if (this.avvio) {
+      const d = Date.now() - this.avvio;
+      if (d < 0) return 12.45 + Math.random() * 0.04;
+      if (d < 900) return 10.1 + 0.6 * Math.abs(Math.sin(d / 60)) + Math.random() * 0.1;
+      if (d < 12000) return 14.0 + Math.random() * 0.2;
+      this.avvio = null;
+    }
+    return 13.9 + Math.random() * 0.4;
+  }
   async connetti() { registra('Modalità prova: dati simulati'); return 'Simulatore'; }
   disconnetti() { this.chiuso = true; }
 
@@ -112,7 +124,7 @@ export class TrasportoDemo {
   rispondi(cmd) {
     if (cmd === 'ATZ' || cmd === 'ATI') return 'ELM327 v1.5';
     if (cmd === 'AT@1') return 'OBDII to RS232 Interpreter';
-    if (cmd === 'ATRV') return (13.9 + Math.random() * 0.4).toFixed(1) + 'V';
+    if (cmd === 'ATRV') return this.tensione().toFixed(1) + 'V';
     if (cmd === 'ATDPN') return 'A6';
     if (cmd === 'ATDP') return 'AUTO, ISO 15765-4 (CAN 11/500)';
     if (cmd.startsWith('AT')) return 'OK';

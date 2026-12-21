@@ -74,3 +74,43 @@ export function graficoCompleto(canvas, punti, finestraS, opzioni = {}) {
   ctx.stroke();
   ctx.restore();
 }
+
+// Barre affiancate per più serie (es. km per mese). serie: [{ nome, valori, colore }]
+export function graficoBarre(canvas, etichette, serie, opzioni = {}) {
+  const c = prepara(canvas);
+  if (!c) return;
+  const { ctx, w, h } = c;
+  const sx = 44, dx = 6, su = 16, giu = 20;
+  const testo = colore('--tenue'), griglia = colore('--bordo');
+  ctx.font = '11px -apple-system, sans-serif';
+  ctx.fillStyle = testo;
+  const max = Math.max(1, ...serie.flatMap(s => s.valori.map(v => v || 0)));
+  const Y = v => su + (1 - v / max) * (h - su - giu);
+  ctx.strokeStyle = griglia; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = max * i / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(w - dx, y); ctx.stroke();
+    ctx.fillText(v >= 100 ? Math.round(v) : v.toFixed(v >= 10 ? 0 : 1), 2, y + 4);
+  }
+  const larg = (w - sx - dx) / etichette.length;
+  const barra = Math.max(2, larg * 0.75 / serie.length);
+  etichette.forEach((et, i) => {
+    const x0 = sx + i * larg + larg * 0.125;
+    serie.forEach((s, k) => {
+      const v = s.valori[i] || 0;
+      ctx.fillStyle = s.colore || colore('--accento');
+      ctx.fillRect(x0 + k * barra, Y(v), barra - 1, Y(0) - Y(v));
+    });
+    ctx.fillStyle = testo;
+    if (etichette.length <= 12 || i % 2 === 0) ctx.fillText(et, x0, h - 5);
+  });
+  if (opzioni.legenda !== false && serie.length > 1) {
+    let x = sx;
+    serie.forEach(s => {
+      ctx.fillStyle = s.colore || colore('--accento'); ctx.fillRect(x, 2, 10, 10);
+      ctx.fillStyle = testo; ctx.fillText(s.nome, x + 14, 11);
+      x += ctx.measureText(s.nome).width + 30;
+    });
+  }
+}
+export const coloreTema = colore;

@@ -14,17 +14,19 @@
 <link rel="stylesheet" href="stile.css">
 <script>
   // Tema prima del disegno, per non vedere il lampo di colore sbagliato.
-  try { if ((JSON.parse(localStorage.getItem('obd-impostazioni') || '{}').tema) === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
+  try { var g = JSON.parse(localStorage.getItem('obd-globali') || 'null') || JSON.parse(localStorage.getItem('obd-impostazioni') || '{}'); if (g.tema === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
 </script>
 </head>
 <body>
 
 <header>
   <h1>🚗 Lettore OBD</h1>
+  <button class="piccolo" id="nomeAuto" title="Cambia auto">La mia auto ▾</button>
   <div class="stato"><span class="pallino" id="pallino"></span><span id="testoStato">Non collegato</span></div>
 </header>
 
 <div id="avvisoBrowser" class="avviso rosso" hidden></div>
+<div id="avvisoAuto" class="avviso blu" hidden></div>
 <div id="avvisoManutenzione" class="avviso" hidden style="cursor:pointer"></div>
 <div id="avvisoAggiornamento" class="avviso blu" hidden>È disponibile una versione nuova. <button class="piccolo" id="btnAggiorna">Aggiorna ora</button></div>
 
@@ -45,6 +47,7 @@
   <button data-scheda="dati">Tutti i dati</button>
   <button data-scheda="prestazioni">Prestazioni</button>
   <button data-scheda="viaggi">Viaggi</button>
+  <button data-scheda="pieni">Pieni e spese</button>
   <button data-scheda="manutenzione">Manutenzione</button>
   <button data-scheda="terminale">Terminale</button>
   <button data-scheda="impostazioni">Impostazioni</button>
@@ -96,6 +99,15 @@
 <!-- AUTO -->
 <section class="scheda" id="auto">
   <div class="pulsanti"><button class="primario" id="btnInfoAuto" disabled>Aggiorna informazioni</button></div>
+  <h2>Salute di motore e batteria</h2>
+  <div class="elenco" id="elencoSalute"><div class="vuoto">Collega l'adattatore: i controlli partono da soli.</div></div>
+  <h2>Test della batteria all'avviamento</h2>
+  <div class="riquadro" style="min-height:0">
+    <p style="margin:0 0 8px">Con il motore <b>spento</b> e il quadro acceso premi «Avvia test», poi avvia il motore entro 30 secondi. Misura quanto scende la tensione mentre il motorino gira.</p>
+    <div class="pulsanti" style="margin:0"><button class="primario" id="btnTestBatteria" disabled>Avvia test</button></div>
+    <div id="esitoBatteria" class="nota"></div>
+    <canvas id="graficoBatteria" style="width:100%;height:130px;display:none;margin-top:8px"></canvas>
+  </div>
   <h2>Veicolo</h2>
   <table class="tabella" id="tabVeicolo"><tr><td class="vuoto">Collega l'adattatore.</td></tr></table>
   <h2>Test di autodiagnosi (prontezza)</h2>
@@ -116,6 +128,10 @@
 <!-- PRESTAZIONI -->
 <section class="scheda" id="prestazioni">
   <div class="avviso rosso">Solo in pista o in aree chiuse al traffico. Su strada rispetta il codice della strada.</div>
+  <div class="pulsanti" style="align-items:center">
+    <label for="etichettaProve" class="nota" style="margin:0">Configurazione dell'auto:</label>
+    <input type="text" id="etichettaProve" maxlength="30" placeholder="es. originale" style="flex:1;min-width:120px">
+  </div>
   <div class="selettore" id="selettoreTest"></div>
   <div class="riquadro prestazione-grande">
     <div class="vel"><span id="pVel">–</span><span class="unita">km/h</span></div>
@@ -128,11 +144,33 @@
   <h2>Risultati</h2>
   <table class="tabella" id="tabRisultati"></table>
   <div class="pulsanti" style="margin-top:8px"><button class="piccolo" id="btnCancellaRisultati">Cancella risultati</button></div>
+  <h2>Confronto prima/dopo</h2>
+  <table class="tabella" id="tabConfronto"></table>
+  <p class="nota">Scrivi qui sopra la configurazione (es. «originale», poi «filtro sportivo») prima di fare le prove: per ogni prova vedi il miglior tempo di ogni configurazione e la differenza rispetto alla prima. Confronta prove fatte nelle stesse condizioni (strada, temperatura, carico, carburante).</p>
+  <h2>Registrazione per il preparatore</h2>
+  <div class="riquadro" style="min-height:0">
+    <div id="statoPreparatore">Registra il più spesso possibile pressione turbo, anticipo, miscela, temperature, farfalla e carico: è quello che chiede un preparatore per controllare il motore.</div>
+    <label class="nota" style="display:flex;align-items:center;gap:6px;margin-top:8px"><input type="checkbox" id="prepEssenziali"> Solo i dati principali (più letture al secondo)</label>
+    <div class="pulsanti" style="margin:10px 0 0">
+      <button class="primario" id="btnPrepAvvia" disabled>● Avvia registrazione</button>
+      <button id="btnPrepScarica" disabled>Scarica CSV</button>
+    </div>
+  </div>
   <p class="nota">La precisione dipende da quanto spesso l'auto invia la velocità (di solito 5–10 volte al secondo): i tempi sono indicativi, ±0,2 s. I tempi sono calcolati interpolando le letture.</p>
 </section>
 
 <!-- VIAGGI -->
 <section class="scheda" id="viaggi">
+  <h2>🅿️ Dove ho parcheggiato</h2>
+  <div class="riquadro" style="min-height:0">
+    <div id="testoParcheggio">Nessuna posizione salvata.</div>
+    <div id="mappaParcheggio" class="mappa-viaggio" style="height:200px" hidden></div>
+    <div class="pulsanti" style="margin:10px 0 0">
+      <button id="btnParcheggioQui">📍 Salva la posizione qui</button>
+      <a id="lnkApple" class="pulsante" target="_blank" rel="noopener" hidden>Apri in Mappe</a>
+      <a id="lnkGoogle" class="pulsante" target="_blank" rel="noopener" hidden>Google Maps</a>
+    </div>
+  </div>
   <h2>Viaggio in corso</h2>
   <table class="tabella" id="tabViaggio"></table>
   <div class="pulsanti" style="margin-top:12px">
@@ -142,6 +180,28 @@
   <div class="elenco" id="elencoViaggi"><div class="vuoto">Nessun viaggio salvato.</div></div>
   <div id="dettaglioViaggio"></div>
   <p class="nota">I viaggi restano salvati in questo telefono, in questo browser. Il consumo è una stima: per tararlo confrontalo con un pieno e regola la correzione in Impostazioni.</p>
+</section>
+
+<!-- PIENI E SPESE -->
+<section class="scheda" id="pieni">
+  <h2>Nuovo rifornimento</h2>
+  <div class="modulo">
+    <label for="rifData">Data</label><input type="date" id="rifData">
+    <label for="rifKm">Km del contachilometri</label><input type="number" id="rifKm" min="0" step="1">
+    <label for="rifLitri">Quantità (<span id="rifUnita">L</span>)</label><input type="number" id="rifLitri" min="0" step="0.01">
+    <label for="rifPrezzo">Prezzo al litro (€)</label><input type="number" id="rifPrezzo" min="0" step="0.001">
+    <label for="rifTotale">Totale pagato (€)</label><input type="number" id="rifTotale" min="0" step="0.01">
+    <label for="rifPieno">Pieno completo (fino allo scatto)</label><input type="checkbox" id="rifPieno" checked>
+    <label for="rifNote">Note</label><input type="text" id="rifNote" maxlength="60" placeholder="es. distributore">
+  </div>
+  <div class="pulsanti" style="margin-top:10px"><button class="primario" id="btnRifSalva">Salva rifornimento</button></div>
+  <h2>Consumo reale</h2>
+  <div id="rifRiepilogo"></div>
+  <h2>Rifornimenti</h2>
+  <div class="elenco" id="rifElenco"></div>
+  <h2>Statistiche</h2>
+  <div id="statistiche"></div>
+  <p class="nota">Il consumo reale si calcola tra due pieni completi: scrivi sempre i km del contachilometri. Bastano due campi tra litri, prezzo e totale: il terzo si calcola da solo. Il prezzo dell'ultimo pieno diventa il prezzo usato per i costi dei viaggi.</p>
 </section>
 
 <!-- MANUTENZIONE -->
@@ -191,7 +251,15 @@
 
 <!-- IMPOSTAZIONI -->
 <section class="scheda" id="impostazioni">
-  <h2>Auto</h2>
+  <h2>Le mie auto</h2>
+  <div class="pulsanti">
+    <select id="sceltaAuto" style="flex:1;min-width:0"></select>
+    <button id="btnAutoNuova">+ Aggiungi</button>
+    <button id="btnAutoRinomina">Rinomina</button>
+    <button class="pericolo" id="btnAutoElimina">Elimina</button>
+  </div>
+  <p class="nota">Ogni auto ha i suoi viaggi, pieni, manutenzione, prove e impostazioni qui sotto. Se colleghi l'adattatore a un'auto già registrata con un altro nome, l'app te lo segnala dal numero di telaio.</p>
+  <h2>Auto attiva</h2>
   <div class="modulo">
     <label for="impCarburante">Carburante</label>
     <select id="impCarburante">
@@ -238,9 +306,12 @@
 
   <h2>Dati</h2>
   <div class="pulsanti">
-    <button id="btnEsportaTutto">Esporta viaggi e manutenzione (JSON)</button>
+    <button id="btnEsportaTutto">Salva una copia di tutti i dati</button>
+    <button id="btnImporta">Ripristina da una copia</button>
+    <input type="file" id="fileImporta" accept=".json,application/json" hidden>
     <button class="pericolo" id="btnAzzeraTutto">Cancella tutti i dati</button>
   </div>
+  <p class="nota">La copia (file .json) contiene tutte le auto con viaggi, pieni, manutenzione, prove e impostazioni. Salvala in File o iCloud Drive: serve a passare i dati dall'iPhone all'iPad o a recuperarli se cancelli l'app.</p>
   <p class="nota" id="infoVersione"></p>
 </section>
 

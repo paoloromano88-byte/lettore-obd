@@ -6,11 +6,15 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 ## Funzioni
 - **Cruscotto personalizzabile**: oltre 80 grandezze standard più valori calcolati (consumo istantaneo e medio, pressione turbo, coppia e potenza se disponibili, autonomia, costo del viaggio), ognuna con mini grafico.
 - **Grafici** in tempo reale fino a 4 grandezze, finestra da 30 s a 10 min.
-- **Errori**: memorizzati, in osservazione e permanenti, con descrizione in italiano, fermo immagine, ricerca online, condivisione e cancellazione.
+- **Errori**: memorizzati, in osservazione e permanenti, con descrizione in italiano, **urgenza, se si può guidare, cause probabili e cosa fare**, fermo immagine, ricerca online, condivisione e cancellazione.
+- **Salute di motore e batteria**: batteria a riposo, ricarica dell'alternatore, miscela, termostato, minimo; **test della batteria all'avviamento**.
 - **Auto**: telaio (VIN) decodificato, test di autodiagnosi per la revisione, contatori (km dalla cancellazione codici, contachilometri), dati della centralina.
 - **Tutti i dati** che la centralina fornisce.
-- **Prestazioni**: 0-50, 0-100, 60-100, 80-120, 400 m, frenata 100-0.
-- **Viaggi** salvati nel telefono, con consumo, costo e CO₂, GPS facoltativo, **mappa del percorso** colorata per velocità, consumo o giri (OpenStreetMap), esportazione CSV/GPX/JSON.
+- **Prestazioni**: 0-50, 0-100, 60-100, 80-120, 400 m, frenata 100-0, **confronto prima/dopo** tra configurazioni e **registrazione veloce per il preparatore** (CSV).
+- **Viaggi** salvati nel telefono, con consumo, costo e CO₂, GPS facoltativo, **mappa del percorso** colorata per velocità, consumo o giri (OpenStreetMap), esportazione CSV/GPX, **punteggio di guida** con consigli e **dove ho parcheggiato**.
+- **Pieni e spese**: registro dei rifornimenti, consumo reale tra due pieni, correzione automatica della stima, **statistiche** del mese e dell'anno (km, carburante, manutenzione, CO₂).
+- **Più auto**: ogni auto ha viaggi, pieni, manutenzione, prove e impostazioni suoi; riconoscimento dal numero di telaio.
+- **Copia e ripristino** di tutti i dati in un file (per passare da iPhone a iPad o non perderli).
 - **Referto PDF** per il meccanico: veicolo, codici di errore, fermo immagine, test di autodiagnosi, valori del motore, contatori e manutenzione.
 - **Libretto di manutenzione**: scadenze a data e/o a km (tagliando, revisione, bollo, assicurazione, gomme…), storico con costi, avviso all'apertura; km dal contachilometri dell'auto o inseriti a mano.
 - **Allarmi** (acqua, olio, giri, batteria, velocità) con suono e voce.
@@ -22,9 +26,12 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 `index.html`, `stile.css`, `sw.js` (offline) e i moduli in `js/`:
 `app.js` (interfaccia e logica), `elm.js` (dialogo ELM327 e servizi OBD), `pid.js` (tabella PID), `dtc.js` (codici errore),
 `vin.js` (telaio), `trasporti.js` (Bluetooth e USB), `demo.js` (simulatore), `archivio.js` (viaggi in IndexedDB), `grafico.js`, `registro.js`,
-`mappa.js` (mappa dei viaggi), `referto.js` (PDF), `manutenzione.js` (libretto).
+`mappa.js` (mappa dei viaggi), `referto.js` (PDF), `manutenzione.js` (libretto), `profili.js` (più auto), `rifornimenti.js`, `statistiche.js`,
+`salute.js` (controlli e test batteria), `guida.js` (punteggio), `consigli.js` (consigli sui codici), `preparatore.js` (registrazione e confronto).
 Librerie incluse in `lib/` (con le loro licenze): Leaflet 1.9.4 e jsPDF 2.5.2.
 
 Nessun server e nessuna compilazione: si pubblica così com'è (GitHub Pages). La pagina va aperta da `https://`.
+
+L'app legge soltanto: non modifica la centralina.
 
 Non usare il telefono mentre si guida.

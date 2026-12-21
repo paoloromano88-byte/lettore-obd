@@ -1,5 +1,5 @@
 // Libretto di manutenzione: scadenze a data e/o a chilometri, storico degli interventi.
-const CHIAVE = 'obd-manutenzione';
+let CHIAVE = 'obd-manutenzione';
 const $ = id => document.getElementById(id);
 const formato = (v, d = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
 const oggiISO = () => new Date().toISOString().slice(0, 10);
@@ -21,7 +21,7 @@ export const MODELLI = [
   { nome: 'Ricarica climatizzatore', mesi: 24, km: 0 }
 ];
 
-let dati = carica();
+let dati = { voci: [], km: null, kmData: null, kmFonte: '' };
 let ambiente = { kmAuto: () => null, alCambio: () => {} };
 let inModifica = null, inRegistrazione = null;
 
@@ -38,6 +38,8 @@ export function importaManutenzione(d) { if (d && d.voci) { dati = d; salva(); d
 
 export function inizializzaManutenzione(opzioni) {
   ambiente = { ...ambiente, ...opzioni };
+  if (opzioni.chiave) CHIAVE = opzioni.chiave;
+  dati = carica();
   const sel = $('manModello');
   sel.innerHTML = MODELLI.map((m, i) => '<option value="' + i + '">' + m.nome + '</option>').join('') + '<option value="altro">Altro (scrivi tu)…</option>';
   $('btnManAggiungi').addEventListener('click', () => {
@@ -68,9 +70,14 @@ export function aggiornaKmDaAuto(km) {
   if (km == null || isNaN(km) || km <= 0) return;
   impostaKm(km, 'letti dal contachilometri dell\'auto');
 }
+// Km scritti a un pieno: aggiornano il contachilometri del libretto se sono di più.
+export function kmDaRifornimento(km) {
+  if (km == null || isNaN(km) || km <= 0) return;
+  if (dati.km == null || km > dati.km) impostaKm(km, 'scritti a un rifornimento');
+}
 // Se l'auto non dà il contachilometri, a fine viaggio si aggiungono i km percorsi.
 export function aggiungiKmViaggio(km) {
-  if (dati.km == null || !km || km <= 0 || dati.kmFonte.startsWith('letti')) return;
+  if (dati.km == null || !km || km <= 0 || (dati.kmFonte || '').startsWith('letti')) return;
   dati.km = Math.round(dati.km + km);
   dati.kmData = Date.now();
   if (!dati.kmFonte.includes('viaggi')) dati.kmFonte += ' + km dei viaggi registrati';

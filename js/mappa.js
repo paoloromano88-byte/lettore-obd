@@ -97,3 +97,14 @@ export async function mostraMappa(contenitore, viaggio, scala = 'velocita') {
   });
   return { cambiaScala: disegna, mappa };
 }
+
+// Mappa piccola con un solo punto (dove hai parcheggiato).
+export async function mappaPunto(contenitore, lat, lon, testo) {
+  const L = await caricaLeaflet();
+  if (contenitore._mappa) { contenitore._mappa.remove(); contenitore._mappa = null; }
+  const mappa = L.map(contenitore, { attributionControl: true, zoomControl: true }).setView([lat, lon], 17);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mappa);
+  L.circleMarker([lat, lon], { radius: 9, color: '#fff', weight: 3, fillColor: '#3fa7ff', fillOpacity: 1 }).addTo(mappa).bindPopup(testo).openPopup();
+  contenitore._mappa = mappa;
+  return mappa;
+}

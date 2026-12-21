@@ -11,14 +11,24 @@ import {
 } from './elm.js';
 import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js';
 import { miniGrafico, graficoCompleto } from './grafico.js';
-import { mostraMappa, legenda, SCALE } from './mappa.js';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js';
 import { creaRefertoPDF, condividiPDF } from './referto.js';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
-  statoVoce, datiManutenzione
+  statoVoce, datiManutenzione, kmDaRifornimento
 } from './manutenzione.js';
+import {
+  elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
+  impostaVin, autoDaVin, datiProfili, importaProfili, BASI
+} from './profili.js';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti } from './rifornimenti.js';
+import { disegnaStatistiche } from './statistiche.js';
+import { MonitorSalute, valutaAvviamento } from './salute.js';
+import { punteggioGuida } from './guida.js';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js';
 
-export const VERSIONE = '2.1.0';
+export const VERSIONE = '3.0.0';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -31,12 +41,21 @@ const PREDEFINITE = {
   grafici: ['0C', '0D', '05', 'consumoOra'], finestra: 60,
   soglie: { acqua: 108, olio: 135, giri: 0, batteria: 0, velocita: 0 },
   suoni: true, voce: false, protocollo: '0', veloce: true, riconnessione: true, baud: 38400,
-  tema: 'scuro', gps: false, schermo: true, test: '0-100'
+  tema: 'scuro', gps: false, schermo: true, test: '0-100', etichetta: 'originale'
 };
-let imp = carica('obd-impostazioni', {});
-imp = { ...PREDEFINITE, ...imp, soglie: { ...PREDEFINITE.soglie, ...(imp.soglie || {}) } };
+// Le impostazioni dello schermo e del collegamento valgono per tutte le auto; le altre sono di ogni auto.
+const GLOBALI = ['tema', 'suoni', 'voce', 'schermo', 'gps', 'riconnessione', 'veloce', 'baud'];
+const CHIAVE_IMP = chiaveAuto('obd-impostazioni');
+let imp = carica(CHIAVE_IMP, {});
+imp = { ...PREDEFINITE, ...imp, ...(carica('obd-globali', null) || {}), soglie: { ...PREDEFINITE.soglie, ...(imp.soglie || {}) } };
 function carica(chiave, base) { try { return JSON.parse(localStorage.getItem(chiave)) || base; } catch (e) { return base; } }
-function salvaImp() { try { localStorage.setItem('obd-impostazioni', JSON.stringify(imp)); } catch (e) { /* spazio esaurito */ } }
+function salvaImp() {
+  try {
+    localStorage.setItem(CHIAVE_IMP, JSON.stringify(imp));
+    const g = {}; GLOBALI.forEach(k => { g[k] = imp[k]; });
+    localStorage.setItem('obd-globali', JSON.stringify(g));
+  } catch (e) { /* spazio esaurito */ }
+}
 
 const CARBURANTI = {
   benzina: { afr: 14.7, dens: 745, co2: 2392, unita: 'L' },
@@ -136,7 +155,8 @@ function aggiornaPulsanti() {
   $('btnDemo').hidden = occupato;
   $('btnDisconnetti').hidden = !occupato;
   $('btnDisconnetti').disabled = false;
-  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio'].forEach(id => { $(id).disabled = !c; });
+  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio', 'btnTestBatteria'].forEach(id => { $(id).disabled = !c; });
+  $('btnPrepAvvia').disabled = !c && !(registrazione && registrazione.attiva);
 }
 let schedaAttiva = 'cruscotto';
 function mostraScheda(nome) {
@@ -149,6 +169,9 @@ function mostraScheda(nome) {
   if (nome === 'grafici') preparaGrafici();
   if (nome === 'prestazioni') disegnaPrestazioni();
   if (nome === 'manutenzione') disegnaManutenzione();
+  if (nome === 'pieni') disegnaPieni();
+  if (nome === 'viaggi') disegnaParcheggio();
+  if (nome === 'auto') disegnaSalute();
   disegna();
 }
 
@@ -169,6 +192,7 @@ async function collega(tipo) {
     impostaStato('Collegato: ' + stato.nome, 'ok');
     if (imp.schermo) attivaSchermo(true);
     if (imp.gps && tipo !== 'demo') avviaGPS();
+    salute.azzera(); avvisiSalute.clear();
     nuovoViaggio();
     preparaCruscotto();
     if (schedaAttiva === 'dati') preparaTabDati();
@@ -230,6 +254,7 @@ function chiudi(testo, tipo) {
   if (t) { try { t.disconnetti(); } catch (e) { /* già chiuso */ } }
   chiudiViaggio();
   fermaGPS();
+  if (registrazione && registrazione.attiva) { registrazione.ferma(); aggiornaVistaRegistrazione(); }
   aggiornaPulsanti();
   impostaStato(testo || 'Non collegato', tipo || '');
 }
@@ -277,6 +302,8 @@ function pidDaLeggere() {
   if (imp.soglie.olio) ids.add('5C');
   ['consumoOra', 'consumoIst', 'autonomia'].forEach(id => ids.add(id));
   if (hudAperto) ['05', 'consumoIst'].forEach(id => ids.add(id));
+  ['06', '07', '05'].forEach(id => ids.add(id));  // salute del motore
+  if (registrazione && registrazione.attiva) registrazione.pids.forEach(id => ids.add(id));
   const pids = [];
   for (const id of ids) {
     const g = grandezza(id);
@@ -342,11 +369,12 @@ async function avviaLettura() {
       await leggiGruppo(pids);
       // A rotazione, un dato in più per la scheda «Tutti i dati» (più spesso se è aperta).
       const altri = [...stato.supportati].filter(p => PID[p] && (PID[p].f || PID[p].testo) && p !== '01' && !pids.includes(p) && !PID_SUPPORTO.includes(p));
-      if (altri.length && (schedaAttiva === 'dati' || stato.giro % 4 === 0)) {
+      const registrando = registrazione && registrazione.attiva;
+      if (altri.length && !registrando && (schedaAttiva === 'dati' || stato.giro % 4 === 0)) {
         const p = altri[stato.giro % altri.length];
         salvaValore(p, await leggiByte(elm, p).catch(() => null));
       }
-      if (stato.giro % 5 === 0) {
+      if (stato.giro % (registrando ? 20 : 5) === 0) {
         const r = await elm.comando('ATRV').catch(() => '');
         const v = parseFloat(r.replace(',', '.'));
         if (!isNaN(v)) { stato.batteria = v; aggiungiStoria('batteria', v); }
@@ -401,6 +429,13 @@ function dopoLettura() {
   }
   aggiornaViaggio();
   controllaAllarmi();
+  salute.aggiorna(stato.valori, stato.batteria);
+  controllaSalute();
+  if (registrazione && registrazione.attiva) {
+    registrazione.aggiungi(stato.valori, stato.aggiornato, {
+      turbo: CALCOLATI.turbo.valore(), potenza: CALCOLATI.potenza.valore(), batteria: stato.batteria
+    });
+  }
 }
 
 /* ================= Cruscotto ================= */
@@ -592,10 +627,17 @@ function disegnaErrori() {
     t.textContent = tipo;
     const b = document.createElement('b'); b.textContent = codice;
     const p = document.createElement('p'); p.textContent = descriviDTC(codice);
+    const cons = consiglioDTC(codice);
+    const urg = document.createElement('span'); urg.className = 'urgenza ' + cons.urgenza; urg.textContent = NOMI_URGENZA[cons.urgenza];
+    const guida = document.createElement('p'); guida.textContent = cons.guida; guida.style.color = 'var(--testo)';
+    const det = document.createElement('details'); det.className = 'consigli';
+    det.innerHTML = '<summary>Cause probabili e cosa fare</summary><ul></ul><p></p>';
+    cons.cause.forEach(c => { const li = document.createElement('li'); li.textContent = c; det.querySelector('ul').append(li); });
+    det.querySelector('p').textContent = cons.cosaFare;
     const a = document.createElement('a');
     a.href = 'https://www.google.com/search?q=' + encodeURIComponent(codice + ' ' + marca + ' causa');
     a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Cerca cause e soluzioni ↗';
-    d.append(t, b, p, a);
+    d.append(t, b, p, urg, guida, det, a);
     elenco.append(d);
   }
   const fi = $('fermoImmagine');
@@ -620,7 +662,11 @@ function testoReferto() {
   const righe = ['Diagnosi OBD — ' + r.data.toLocaleString('it-IT')];
   if (vinLetto) righe.push('Telaio: ' + vinLetto + (vinDecodificato ? ' (' + vinDecodificato.costruttore + (vinDecodificato.anno ? ', ' + vinDecodificato.anno : '') + ')' : ''));
   if (r.spia) righe.push('Spia motore: ' + (r.spia.spia ? 'accesa' : 'spenta'));
-  const blocco = (titolo, l) => { if (l.length) { righe.push('', titolo + ':'); l.forEach(c => righe.push('  ' + c + ' — ' + descriviDTC(c))); } };
+  const blocco = (titolo, l) => {
+    if (!l.length) return;
+    righe.push('', titolo + ':');
+    l.forEach(c => { const k = consiglioDTC(c); righe.push('  ' + c + ' — ' + descriviDTC(c), '    ' + NOMI_URGENZA[k.urgenza] + '. ' + k.guida, '    Cause probabili: ' + k.cause.join('; ') + '.'); });
+  };
   blocco('Errori memorizzati', r.memorizzati);
   blocco('Errori in osservazione', r.inAttesa);
   blocco('Errori permanenti', r.permanenti);
@@ -677,7 +723,10 @@ async function creaReferto() {
     if (r) {
       const elenco = [...r.memorizzati.map(c => ({ codice: c, tipo: 'memorizzato' })), ...r.inAttesa.map(c => ({ codice: c, tipo: 'in osservazione' })),
         ...r.permanenti.filter(c => !r.memorizzati.includes(c)).map(c => ({ codice: c, tipo: 'permanente' }))]
-        .map(e => ({ ...e, descrizione: descriviDTC(e.codice) }));
+        .map(e => {
+          const k = consiglioDTC(e.codice);
+          return { ...e, descrizione: descriviDTC(e.codice) + '. ' + NOMI_URGENZA[k.urgenza] + ': ' + k.guida + ' Cause probabili: ' + k.cause.join('; ') + '.' };
+        });
       sezioni.push({
         titolo: 'Codici di errore',
         testo: (r.spia ? 'Spia motore ' + (r.spia.spia ? 'ACCESA' : 'spenta') + '. ' : '') + (elenco.length ? 'Codici trovati: ' + elenco.length + '.' : 'Nessun codice di errore.') +
@@ -701,6 +750,12 @@ async function creaReferto() {
       if (stato.batteria) attuali.unshift(['Tensione batteria (adattatore)', formato(stato.batteria, 1) + ' V']);
       if (attuali.length) sezioni.push({ titolo: 'Valori del motore adesso', righe: attuali });
     }
+    if (stato.collegato) {
+      const es = salute.esito(stato.supportati).filter(x => x.livello !== 'attesa');
+      if (es.length) sezioni.push({ titolo: 'Salute di motore e batteria', righe: es.map(x => [x.titolo, ({ ok: 'OK', attenzione: 'ATTENZIONE', problema: 'PROBLEMA' })[x.livello] + ' - ' + x.testo]) });
+    }
+    if (ultimoTestBatteria) sezioni.push({ titolo: 'Test della batteria all\'avviamento', testo: ultimoTestBatteria.testo,
+      righe: [['A riposo', formato(ultimoTestBatteria.riposo, 2) + ' V'], ['Minima durante l\'avviamento', formato(ultimoTestBatteria.minimo, 2) + ' V'], ['Dopo l\'avviamento', formato(ultimoTestBatteria.dopo, 2) + ' V']] });
     if (info) {
       sezioni.push({ titolo: 'Contatori', righe: info.contatori });
       sezioni.push({ titolo: 'Centralina motore', righe: info.centralina });
@@ -712,7 +767,7 @@ async function creaReferto() {
         return [v.nome, (ultima ? 'ultima: ' + ultima : 'mai registrata') + (s.testo ? ' - prossima ' + s.testo : '')];
       }) });
     }
-    const auto = vinDecodificato ? vinDecodificato.costruttore + (vinLetto ? ' - ' + vinLetto : '') : (vinLetto || 'Veicolo');
+    const auto = autoAttiva().nome + ' - ' + (vinDecodificato ? vinDecodificato.costruttore + (vinLetto ? ' - ' + vinLetto : '') : (vinLetto || 'telaio non letto'));
     const blob = await creaRefertoPDF({ titolo: 'Referto diagnosi OBD', sottotitolo: auto + ' - ' + new Date().toLocaleString('it-IT', { dateStyle: 'long', timeStyle: 'short' }), sezioni });
     const esito = await condividiPDF(blob, 'referto-obd-' + new Date().toISOString().slice(0, 10) + '.pdf');
     registra('Referto PDF ' + esito + ' (' + Math.round(blob.size / 1024) + ' KB)');
@@ -757,6 +812,7 @@ async function leggiInfoAuto(automatico) {
     });
     vinLetto = info.vin; vinDecodificato = decodificaVIN(info.vin);
     ultimeInfo = info;
+    if (info.vin && trasporto && trasporto.tipo !== 'demo') controllaAutoDaVin(info.vin);
     if (info.valori.A6 && trasporto && trasporto.tipo !== 'demo') aggiornaKmDaAuto(PID.A6.f(info.valori.A6));
     mostraSpia(info.st);
     disegnaInfoAuto(info);
@@ -847,7 +903,7 @@ function nuovoViaggio() {
   viaggio = {
     id: Date.now(), inizio: Date.now(), fine: Date.now(), demo: trasporto && trasporto.tipo === 'demo',
     km: 0, kmGPS: 0, litri: 0, vmax: 0, gmax: 0, tmax: null, vSomma: 0, tempoMoto: 0,
-    carburante: imp.carburante, prezzo: imp.prezzo, campioni: []
+    carburante: imp.carburante, prezzo: imp.prezzo, taratura: imp.taratura, auto: autoAttiva().id, campioni: []
   };
   ultimoTempoViaggio = null;
 }
@@ -883,6 +939,8 @@ function aggiornaViaggio() {
 function viaggioDaTenere(v) { return v && (v.km > 0.05 || v.fine - v.inizio > 60000); }
 function salvaViaggioCorrente() {
   if (!viaggioDaTenere(viaggio)) return Promise.resolve();
+  const pg = punteggioGuida(viaggio.campioni, viaggio.carburante);
+  viaggio.punteggio = pg ? pg.punteggio : null;
   return salvaViaggio({ ...viaggio, campioni: viaggio.campioni.slice() }).catch(e => registra('Salvataggio viaggio non riuscito: ' + testoErrore(e)));
 }
 function chiudiViaggio() {
@@ -890,6 +948,9 @@ function chiudiViaggio() {
   const v = viaggio;
   viaggio = null;
   if (!v.demo) aggiungiKmViaggio(v.km);
+  const pg = punteggioGuida(v.campioni, v.carburante);
+  v.punteggio = pg ? pg.punteggio : null;
+  salvaParcheggioDaViaggio(v);
   if (viaggioDaTenere(v)) salvaViaggio(v).then(() => { if (schedaAttiva === 'viaggi') disegnaElencoViaggi(); });
   else eliminaViaggio(v.id).catch(() => {});
 }
@@ -915,24 +976,34 @@ function righeRiepilogo(r) {
     ['Velocità massima', r.vmax], ['Giri massimi', r.gmax], ['Temperatura acqua massima', r.tmax],
     ['Carburante usato (stima)', r.litri], ['Consumo medio', r.consumo], ['Costo stimato', r.costo], ['CO₂ emessa', r.co2]];
 }
+let punteggioInCorso = null, ultimoPunteggio = 0;
 function disegnaViaggio() {
   if (!viaggio) { righeTabella('tabViaggio', [['Stato', 'Nessun viaggio in corso: collega l\'adattatore']]); return; }
   const f = fonteCarburante();
-  righeTabella('tabViaggio', [...righeRiepilogo(riepilogo(viaggio)), ['Letture salvate', formato(viaggio.campioni.length)],
+  if (Date.now() - ultimoPunteggio > 5000) { ultimoPunteggio = Date.now(); punteggioInCorso = punteggioGuida(viaggio.campioni, viaggio.carburante); }
+  righeTabella('tabViaggio', [...righeRiepilogo(riepilogo(viaggio)),
+    ['Punteggio di guida', punteggioInCorso ? punteggioInCorso.punteggio + '/100 (' + punteggioInCorso.giudizio.toLowerCase() + ')' : 'dopo 1 km e 1 minuto'],
+    ['Letture salvate', formato(viaggio.campioni.length)],
     ['Consumo calcolato da', f ? f.tipo : 'non disponibile su questa auto']]);
+}
+// Viaggi dell'auto attiva (senza i campioni).
+async function viaggiAuto(anchePiProva) {
+  const l = (await elencoViaggi().catch(() => [])).filter(v => viaggioDellAuto(v));
+  return anchePiProva ? l : l.filter(v => !v.demo);
 }
 async function disegnaElencoViaggi() {
   const el = $('elencoViaggi');
-  const lista = await elencoViaggi().catch(() => []);
+  const lista = await viaggiAuto(true);
   el.textContent = '';
-  if (!lista.length) { el.innerHTML = '<div class="vuoto">Nessun viaggio salvato.</div>'; return; }
+  if (!lista.length) { el.innerHTML = '<div class="vuoto">Nessun viaggio salvato per questa auto.</div>'; return; }
   for (const v of lista) {
     const r = riepilogo(v);
     const d = document.createElement('div'); d.className = 'viaggio-voce';
     d.innerHTML = '<div class="titolo"></div><div class="dettagli"></div>';
     d.firstChild.textContent = new Date(v.inizio).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
     if (v.demo) d.firstChild.insertAdjacentHTML('beforeend', '<span class="etichetta-demo">prova</span>');
-    d.lastChild.textContent = r.km + ' · ' + r.durata + (r.consumo !== '–' ? ' · ' + r.consumo.split(' — ')[0] : '') + (r.costo !== '–' ? ' · ' + r.costo : '');
+    d.lastChild.textContent = r.km + ' · ' + r.durata + (r.consumo !== '–' ? ' · ' + r.consumo.split(' — ')[0] : '') + (r.costo !== '–' ? ' · ' + r.costo : '') +
+      (v.punteggio != null ? ' · guida ' + v.punteggio + '/100' : '');
     d.addEventListener('click', () => apriViaggio(v.id));
     el.append(d);
   }
@@ -947,6 +1018,19 @@ async function apriViaggio(id) {
   const tab = document.createElement('table'); tab.className = 'tabella'; tab.id = 'tabDettaglio';
   box.append(h, tab);
   righeTabella('tabDettaglio', righeRiepilogo(riepilogo(v)));
+  const pg = punteggioGuida(v.campioni, v.carburante);
+  if (pg) {
+    const hp = document.createElement('h2'); hp.textContent = 'Punteggio di guida';
+    const r = document.createElement('div'); r.className = 'riquadro'; r.style.minHeight = '0';
+    const col = pg.punteggio >= 85 ? 'var(--ok)' : pg.punteggio >= 60 ? 'var(--attenzione)' : 'var(--errore)';
+    r.innerHTML = '<div><span class="punteggio"></span><span class="unita">/100</span> <b class="giudizio"></b></div><table class="tabella"></table><ul class="nota" style="margin:8px 0 0;padding-left:18px"></ul>';
+    r.querySelector('.punteggio').textContent = pg.punteggio; r.querySelector('.punteggio').style.color = col;
+    r.querySelector('.giudizio').textContent = pg.giudizio;
+    const tb = r.querySelector('table');
+    pg.voci.forEach(x => { const tr = document.createElement('tr'); tr.innerHTML = '<td class="sx"></td><td></td>'; tr.firstChild.textContent = x.nome; tr.lastChild.textContent = x.valore; tb.append(tr); });
+    pg.consigli.forEach(c => { const li = document.createElement('li'); li.textContent = c; r.querySelector('ul').append(li); });
+    box.append(hp, r);
+  }
   const conGPS = v.campioni.filter(c => c.lat != null).length >= 2;
   if (conGPS) {
     const sel = document.createElement('select');
@@ -1036,7 +1120,8 @@ const TEST = {
   '100-0': { tipo: 'fren', da: 100, nome: 'Frenata 100-0 km/h' }
 };
 let prova = { fase: 'attesa' }, ultimaVel = null;
-let risultati = carica('obd-prestazioni', []);
+const CHIAVE_PROVE = chiaveAuto('obd-prestazioni');
+let risultati = carica(CHIAVE_PROVE, []);
 function ricominciaProva() { prova = { fase: 'attesa' }; disegnaPrestazioni(); }
 const incrocio = (t0, v0, t1, v1, soglia) => (v1 === v0 ? t1 : t0 + (soglia - v0) / (v1 - v0) * (t1 - t0));
 function aggiornaPrestazione(t, v) {
@@ -1076,10 +1161,10 @@ function aggiornaPrestazione(t, v) {
   }
 }
 function fineProva(ms, extra) {
-  const r = { test: imp.test, secondi: Math.round(ms / 10) / 100, extra, data: Date.now(), demo: trasporto && trasporto.tipo === 'demo' };
+  const r = { test: imp.test, secondi: Math.round(ms / 10) / 100, extra, data: Date.now(), demo: trasporto && trasporto.tipo === 'demo', etichetta: imp.etichetta || '' };
   risultati.unshift(r);
-  risultati = risultati.slice(0, 100);
-  try { localStorage.setItem('obd-prestazioni', JSON.stringify(risultati)); } catch (e) { /* niente */ }
+  risultati = risultati.slice(0, 200);
+  try { localStorage.setItem(CHIAVE_PROVE, JSON.stringify(risultati)); } catch (e) { /* niente */ }
   prova = { fase: 'fatto', risultato: r };
   aggiornaVistaPrestazione();
   suona(880, 0.15); setTimeout(() => suona(1320, 0.25), 180);
@@ -1125,10 +1210,62 @@ function disegnaRisultati() {
     const tr = document.createElement('tr');
     tr.innerHTML = '<td class="sx"></td><td></td>';
     tr.firstChild.textContent = (TEST[r.test] ? TEST[r.test].nome : r.test) + ' — ' + new Date(r.data).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) +
-      (r.demo ? ' (prova)' : '') + (migliori[r.test] === r ? ' 🏆' : '');
+      (r.etichetta ? ' — ' + r.etichetta : '') + (r.demo ? ' (prova)' : '') + (migliori[r.test] === r ? ' 🏆' : '');
     tr.lastChild.textContent = formato(r.secondi, 2) + ' s' + (r.extra ? ' · ' + r.extra : '');
     tab.append(tr);
   });
+  disegnaConfronto();
+}
+function disegnaConfronto() {
+  const tab = $('tabConfronto');
+  tab.textContent = '';
+  const nomi = {}; Object.entries(TEST).forEach(([k, T]) => { nomi[k] = T.nome; });
+  const righe = confrontoConfigurazioni(risultati, nomi);
+  if (!righe.length) { tab.innerHTML = '<tr><td class="vuoto">Serve la stessa prova fatta con almeno due configurazioni diverse.</td></tr>'; return; }
+  for (const r of righe) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td class="sx"></td><td></td>';
+    tr.firstChild.textContent = r.test + ' — ' + r.conf;
+    tr.lastChild.textContent = formato(r.secondi, 2) + ' s' + (r.diff == null ? ' (riferimento)' :
+      ' (' + (r.diff > 0 ? '+' : '') + formato(r.diff, 2) + ' s, ' + (r.perc > 0 ? '+' : '') + formato(r.perc, 1) + ' %)');
+    if (r.diff != null) tr.lastChild.style.color = r.diff < 0 ? 'var(--ok)' : r.diff > 0 ? 'var(--errore)' : '';
+    tab.append(tr);
+  }
+}
+
+/* ================= Registrazione per il preparatore ================= */
+let registrazione = null;
+function avviaFermaRegistrazione() {
+  if (registrazione && registrazione.attiva) {
+    registrazione.ferma();
+    registra('Registrazione per il preparatore fermata: ' + registrazione.righe.length + ' righe');
+  } else {
+    if (!stato.collegato) return;
+    registrazione = new Registrazione(stato.supportati, $('prepEssenziali').checked);
+    registra('Registrazione per il preparatore avviata: ' + registrazione.pids.join(' '));
+  }
+  aggiornaVistaRegistrazione();
+}
+function aggiornaVistaRegistrazione() {
+  const r = registrazione;
+  const btn = $('btnPrepAvvia');
+  btn.textContent = r && r.attiva ? '■ Ferma registrazione' : '● Avvia registrazione';
+  btn.classList.toggle('pericolo', !!(r && r.attiva));
+  btn.classList.toggle('primario', !(r && r.attiva));
+  btn.disabled = !stato.collegato && !(r && r.attiva);
+  $('btnPrepScarica').disabled = !r || !r.righe.length;
+  if (r) {
+    $('statoPreparatore').textContent = (r.attiva ? '🔴 Registrazione in corso: ' : 'Registrazione finita: ') + durata(r.durata) + ' · ' +
+      formato(r.righe.length) + ' righe · ' + formato(r.frequenza, 1) + ' letture al secondo · dati: ' +
+      r.pids.map(p => PID[p].corto || PID[p].nome).join(', ');
+  }
+}
+function scaricaRegistrazione() {
+  const r = registrazione;
+  if (!r) return;
+  const nome = 'preparatore-' + new Date(r.inizio).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv';
+  const testa = autoAttiva().nome + (vinLetto ? ' - ' + vinLetto : '') + ' - ' + (imp.etichetta || '') + ' - ' + new Date(r.inizio).toLocaleString('it-IT');
+  scarica(nome, r.csv(testa), 'text/csv;charset=utf-8');
 }
 
 /* ================= Allarmi ================= */
@@ -1213,6 +1350,213 @@ async function attivaSchermo(si) {
 }
 function aggiornaBtnSchermo() { $('btnSchermo').textContent = bloccoSchermo ? '☀️ Acceso' : '☀️'; }
 
+/* ================= Salute di motore e batteria ================= */
+const salute = new MonitorSalute();
+const avvisiSalute = new Set();
+let ultimoDisegnoSalute = 0, ultimoTestBatteria = null;
+const ICONE_SALUTE = { ok: '✅', attenzione: '⚠️', problema: '❌', attesa: '⏳' };
+function disegnaSalute() {
+  ultimoDisegnoSalute = Date.now();
+  const el = $('elencoSalute');
+  if (!stato.collegato) return;
+  const es = salute.esito(stato.supportati);
+  el.textContent = '';
+  for (const x of es) {
+    const d = document.createElement('div'); d.className = 'codice salute';
+    d.innerHTML = '<span class="icona"></span><div><b></b><p></p></div>';
+    d.querySelector('.icona').textContent = ICONE_SALUTE[x.livello];
+    d.querySelector('b').textContent = x.titolo;
+    d.querySelector('p').textContent = x.testo;
+    el.append(d);
+  }
+}
+// Un avviso in alto la prima volta che un controllo segnala un problema.
+function controllaSalute() {
+  if (!stato.collegato || stato.giro % 10) return;
+  for (const x of salute.esito(stato.supportati)) {
+    if (x.livello !== 'problema' || avvisiSalute.has(x.id)) continue;
+    avvisiSalute.add(x.id);
+    registra('SALUTE: ' + x.titolo + ' — ' + x.testo);
+    const b = $('bannerAllarme');
+    b.textContent = '⚠️ ' + x.titolo + ': guarda la scheda Auto';
+    b.hidden = false;
+    clearTimeout(b._timer); b._timer = setTimeout(() => { b.hidden = true; }, 6000);
+    suona(700, 0.3);
+  }
+}
+
+async function testBatteria() {
+  if (!elm || !stato.collegato) return;
+  const demo = trasporto.tipo === 'demo';
+  if (!demo && stato.valori['0C'] > 300) { alert('Il motore è acceso: spegnilo, lascia il quadro acceso e riprova.'); return; }
+  const btn = $('btnTestBatteria'), esito = $('esitoBatteria'), canvas = $('graficoBatteria');
+  btn.disabled = true;
+  esito.textContent = '🔑 Avvia il motore adesso (hai 30 secondi)…';
+  esito.style.color = 'var(--testo)';
+  suona(880, 0.2);
+  const campioni = [];
+  try {
+    await sospendi(async () => {
+      if (demo) trasporto.simulaAvviamento();
+      const inizio = Date.now();
+      let visto = null;
+      while (Date.now() - inizio < 30000) {
+        const r = await elm.comando('ATRV', 2000).catch(() => '');
+        const v = parseFloat(r.replace(',', '.'));
+        if (!isNaN(v)) campioni.push({ t: Date.now(), v });
+        if (campioni.length >= 5) {
+          const riposo = campioni.slice(0, 5).reduce((a, c) => a + c.v, 0) / 5;
+          if (!visto && v < riposo - 1) visto = Date.now();
+          if (visto && Date.now() - visto > 4000) break;
+        }
+      }
+    });
+    ultimoTestBatteria = valutaAvviamento(campioni);
+  } catch (e) {
+    ultimoTestBatteria = { esito: 'problema', testo: 'Collegamento perso durante l\'avviamento: succede quando la tensione scende molto (batteria debole) o con adattatori economici. ' + testoErrore(e) };
+  } finally {
+    btn.disabled = !stato.collegato;
+  }
+  const r = ultimoTestBatteria;
+  esito.textContent = ICONE_SALUTE[r.esito === 'nessuno' ? 'attesa' : r.esito] + ' ' + r.testo +
+    (r.riposo ? ' (a riposo ' + formato(r.riposo, 2) + ' V, minima ' + formato(r.minimo, 2) + ' V, dopo ' + formato(r.dopo, 2) + ' V)' : '');
+  esito.style.color = r.esito === 'problema' ? 'var(--errore)' : r.esito === 'attenzione' ? 'var(--attenzione)' : '';
+  registra('Test batteria: ' + esito.textContent);
+  if (campioni.length > 2) {
+    canvas.style.display = 'block';
+    requestAnimationFrame(() => graficoCompleto(canvas, campioni, (campioni[campioni.length - 1].t - campioni[0].t) / 1000 || 1, { colore: '#f5b83d' }));
+  }
+}
+
+/* ================= Dove ho parcheggiato ================= */
+const CHIAVE_PARCHEGGIO = chiaveAuto('obd-parcheggio');
+function salvaParcheggio(p) {
+  try { localStorage.setItem(CHIAVE_PARCHEGGIO, JSON.stringify(p)); } catch (e) { /* niente */ }
+  if (schedaAttiva === 'viaggi') disegnaParcheggio();
+}
+function salvaParcheggioDaViaggio(v) {
+  const ultimo = [...v.campioni].reverse().find(c => c.lat != null);
+  if (ultimo && v.fine - ultimo.t < 180000) salvaParcheggio({ lat: ultimo.lat, lon: ultimo.lon, t: v.fine, fonte: 'fine del viaggio', demo: v.demo });
+}
+function disegnaParcheggio() {
+  const p = carica(CHIAVE_PARCHEGGIO, null);
+  const testo = $('testoParcheggio'), div = $('mappaParcheggio');
+  ['lnkApple', 'lnkGoogle'].forEach(id => { $(id).hidden = !p; });
+  if (!p) {
+    testo.textContent = 'Nessuna posizione salvata. Con il GPS attivo nei viaggi si salva da sola quando scolleghi l\'adattatore, oppure premi «Salva la posizione qui».';
+    div.hidden = true;
+    return;
+  }
+  const minuti = Math.round((Date.now() - p.t) / 60000);
+  const fa = minuti < 60 ? minuti + ' min fa' : minuti < 1440 ? Math.round(minuti / 60) + ' ore fa' : new Date(p.t).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
+  testo.textContent = 'Salvata ' + fa + ' (' + p.fonte + ')' + (p.demo ? ' — posizione di prova' : '') + '.';
+  $('lnkApple').href = 'https://maps.apple.com/?ll=' + p.lat + ',' + p.lon + '&q=' + encodeURIComponent('La mia auto');
+  $('lnkGoogle').href = 'https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lon;
+  div.hidden = false;
+  mappaPunto(div, p.lat, p.lon, 'La tua auto — ' + fa).catch(e => { div.hidden = true; registra('Mappa parcheggio: ' + testoErrore(e)); });
+}
+function parcheggioQui() {
+  if (!navigator.geolocation) { alert('Questo dispositivo non dà la posizione.'); return; }
+  const btn = $('btnParcheggioQui');
+  btn.disabled = true; btn.textContent = 'Cerco la posizione…';
+  navigator.geolocation.getCurrentPosition(pos => {
+    btn.disabled = false; btn.textContent = '📍 Salva la posizione qui';
+    salvaParcheggio({ lat: Math.round(pos.coords.latitude * 1e6) / 1e6, lon: Math.round(pos.coords.longitude * 1e6) / 1e6, t: Date.now(), fonte: 'salvata a mano' });
+  }, e => {
+    btn.disabled = false; btn.textContent = '📍 Salva la posizione qui';
+    alert('Posizione non disponibile: ' + testoErrore(e) + '\nControlla che Bluefy possa usare la posizione (Impostazioni dell\'iPhone → Privacy → Localizzazione).');
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+}
+
+/* ================= Pieni e spese ================= */
+async function disegnaPieni() {
+  await disegnaRifornimenti();
+  disegnaStatistiche({ viaggi: await viaggiAuto(false), rifornimenti: datiRifornimenti(), manutenzione: datiManutenzione() });
+}
+
+/* ================= Le mie auto ================= */
+function preparaAuto() {
+  const sel = $('sceltaAuto');
+  sel.innerHTML = '';
+  for (const a of elencoAuto()) {
+    const o = document.createElement('option'); o.value = a.id; o.textContent = a.nome + (a.vin ? ' (' + a.vin.slice(-6) + ')' : '');
+    sel.append(o);
+  }
+  sel.value = autoAttiva().id;
+  $('nomeAuto').textContent = '🚙 ' + autoAttiva().nome + ' ▾';
+  $('btnAutoElimina').disabled = elencoAuto().length < 2;
+}
+// Cambiare auto ricarica la pagina: ogni parte dell'app riparte con i dati della nuova auto.
+function passaAuto(id) {
+  if (stato.collegato || trasporto) { stato.manuale = true; chiudi('Non collegato'); }
+  scegliAuto(id);
+  location.reload();
+}
+function controllaAutoDaVin(vin) {
+  const attiva = autoAttiva(), altra = autoDaVin(vin);
+  const av = $('avvisoAuto');
+  const bottone = (testo, f) => { const b = document.createElement('button'); b.className = 'piccolo'; b.style.marginLeft = '8px'; b.textContent = testo; b.addEventListener('click', f); av.append(b); };
+  if (altra && altra.id !== attiva.id) {
+    av.textContent = 'Questa sembra «' + altra.nome + '», non «' + attiva.nome + '». ';
+    bottone('Passa a ' + altra.nome, () => passaAuto(altra.id));
+    bottone('No', () => { av.hidden = true; });
+    av.hidden = false;
+  } else if (!altra && !attiva.vin) {
+    impostaVin(attiva.id, vin);
+    preparaAuto();
+  } else if (!altra && attiva.vin && attiva.vin !== vin) {
+    av.textContent = 'Il telaio di questa auto è diverso da quello di «' + attiva.nome + '». ';
+    bottone('Aggiungila come nuova auto', () => {
+      const nome = prompt('Nome della nuova auto:', vinDecodificato ? vinDecodificato.costruttore.split(' (')[0] : 'Auto ' + (elencoAuto().length + 1));
+      if (!nome) return;
+      const id = aggiungiAuto(nome.trim());
+      impostaVin(id, vin);
+      passaAuto(id);
+    });
+    bottone('Ignora', () => { av.hidden = true; });
+    av.hidden = false;
+  }
+}
+
+/* ================= Copia e ripristino dei dati ================= */
+async function esportaTutto() {
+  const completi = [];
+  for (const v of await elencoViaggi()) completi.push(await leggiViaggio(v.id));
+  const copia = { app: 'lettore-obd', versione: VERSIONE, creato: new Date().toISOString(), globali: carica('obd-globali', null), ...datiProfili(), viaggi: completi };
+  const nome = 'lettore-obd-copia-' + new Date().toISOString().slice(0, 10) + '.json';
+  const blob = new Blob([JSON.stringify(copia)], { type: 'application/json' });
+  const file = typeof File === 'function' ? new File([blob], nome, { type: 'application/json' }) : null;
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Copia dati Lettore OBD' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  scarica(nome, JSON.stringify(copia), 'application/json');
+}
+async function importaCopia(file) {
+  let d;
+  try { d = JSON.parse(await file.text()); } catch (e) { alert('Il file non è una copia valida del Lettore OBD.'); return; }
+  const viaggi = Array.isArray(d.viaggi) ? d.viaggi.filter(v => v && v.id && Array.isArray(v.campioni)) : [];
+  const nuovoFormato = d.profili && Array.isArray(d.profili.elenco);
+  if (!nuovoFormato && !viaggi.length && !d.manutenzione && !d.prestazioni) { alert('Il file non contiene dati del Lettore OBD.'); return; }
+  const auto = nuovoFormato ? d.profili.elenco.map(a => a.nome).join(', ') : autoAttiva().nome;
+  if (!confirm('Ripristinare la copia' + (d.creato ? ' del ' + new Date(d.creato).toLocaleString('it-IT') : '') + '?\n\nAuto: ' + auto + '\nViaggi: ' + viaggi.length +
+    '\n\nI viaggi si aggiungono a quelli presenti; manutenzione, pieni, prove e impostazioni delle auto nella copia prendono il posto di quelli attuali.')) return;
+  try {
+    if (nuovoFormato) {
+      importaProfili(d);
+      if (d.globali) localStorage.setItem('obd-globali', JSON.stringify(d.globali));
+    } else {
+      // Copia della versione 2: tutto va all'auto attiva.
+      if (d.manutenzione) localStorage.setItem(chiaveAuto('obd-manutenzione'), JSON.stringify(d.manutenzione));
+      if (Array.isArray(d.prestazioni)) localStorage.setItem(CHIAVE_PROVE, JSON.stringify(d.prestazioni));
+    }
+    for (const v of viaggi) await salvaViaggio(nuovoFormato ? v : { ...v, auto: v.auto || autoAttiva().id });
+    alert('Copia ripristinata: ' + viaggi.length + ' viaggi.');
+    location.reload();
+  } catch (e) {
+    alert('Ripristino non riuscito: ' + testoErrore(e));
+  }
+}
+
 /* ================= Terminale ================= */
 let registroDaRidisegnare = false;
 function disegnaRegistro() {
@@ -1272,7 +1616,8 @@ function disegna() {
   if (schedaAttiva === 'cruscotto') disegnaCruscotto();
   else if (schedaAttiva === 'grafici') disegnaGrafici();
   else if (schedaAttiva === 'dati') disegnaTabDati();
-  else if (schedaAttiva === 'prestazioni') aggiornaVistaPrestazione();
+  else if (schedaAttiva === 'prestazioni') { aggiornaVistaPrestazione(); if (registrazione) aggiornaVistaRegistrazione(); }
+  else if (schedaAttiva === 'auto' && Date.now() - ultimoDisegnoSalute > 1500) disegnaSalute();
   else if (schedaAttiva === 'viaggi') disegnaViaggio();
   if (schedaAttiva === 'terminale' && registroDaRidisegnare) { registroDaRidisegnare = false; disegnaRegistro(); }
   if (hudAperto) disegnaHUD();
@@ -1307,18 +1652,43 @@ document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click',
 $('btnCopiaRegistro').addEventListener('click', () => navigator.clipboard.writeText(righeRegistro().join('\n')).then(() => alert('Registro copiato.'), () => scarica('registro-obd.txt', righeRegistro().join('\n'), 'text/plain')));
 $('btnScaricaRegistro').addEventListener('click', () => scarica('registro-obd.txt', righeRegistro().join('\n'), 'text/plain'));
 $('btnPulisciRegistro').addEventListener('click', () => { svuotaRegistro(); disegnaRegistro(); });
-$('btnEsportaTutto').addEventListener('click', async () => {
-  const lista = await elencoViaggi();
-  const completi = [];
-  for (const v of lista) completi.push(await leggiViaggio(v.id));
-  scarica('dati-obd.json', JSON.stringify({ versione: VERSIONE, viaggi: completi, prestazioni: risultati, manutenzione: datiManutenzione() }), 'application/json');
-});
+$('btnEsportaTutto').addEventListener('click', () => esportaTutto().catch(e => alert('Copia non riuscita: ' + testoErrore(e))));
+$('btnImporta').addEventListener('click', () => $('fileImporta').click());
+$('fileImporta').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importaCopia(f); });
 $('btnAzzeraTutto').addEventListener('click', async () => {
-  if (!confirm('Cancellare tutti i viaggi, i risultati delle prove e le impostazioni?')) return;
+  if (!confirm('Cancellare TUTTI i dati di TUTTE le auto (viaggi, pieni, manutenzione, prove, impostazioni)?\n\nSe non hai salvato una copia, non si potranno recuperare.')) return;
   for (const v of await elencoViaggi()) await eliminaViaggio(v.id);
-  ['obd-impostazioni', 'obd-prestazioni', 'obd-manutenzione'].forEach(k => localStorage.removeItem(k));
+  for (const a of elencoAuto()) BASI.forEach(b => localStorage.removeItem(chiaveAuto(b, a.id)));
+  ['obd-profili', 'obd-globali'].forEach(k => localStorage.removeItem(k));
   location.reload();
 });
+$('nomeAuto').addEventListener('click', () => mostraScheda('impostazioni'));
+$('sceltaAuto').addEventListener('change', e => passaAuto(e.target.value));
+$('btnAutoNuova').addEventListener('click', () => {
+  const nome = prompt('Nome della nuova auto (es. Panda di Maria):', 'Auto ' + (elencoAuto().length + 1));
+  if (!nome || !nome.trim()) return;
+  passaAuto(aggiungiAuto(nome.trim().slice(0, 40)));
+});
+$('btnAutoRinomina').addEventListener('click', () => {
+  const nome = prompt('Nuovo nome per «' + autoAttiva().nome + '»:', autoAttiva().nome);
+  if (!nome || !nome.trim()) return;
+  rinominaAuto(autoAttiva().id, nome.trim().slice(0, 40));
+  preparaAuto();
+});
+$('btnAutoElimina').addEventListener('click', async () => {
+  const a = autoAttiva();
+  if (elencoAuto().length < 2) return;
+  if (!confirm('Eliminare «' + a.nome + '» con tutti i suoi viaggi, pieni, manutenzione e prove?')) return;
+  for (const v of await elencoViaggi()) if (viaggioDellAuto(v, a.id)) await eliminaViaggio(v.id);
+  eliminaAuto(a.id);
+  passaAuto(autoAttiva().id);
+});
+$('btnTestBatteria').addEventListener('click', testBatteria);
+$('btnParcheggioQui').addEventListener('click', parcheggioQui);
+$('btnPrepAvvia').addEventListener('click', avviaFermaRegistrazione);
+$('btnPrepScarica').addEventListener('click', scaricaRegistrazione);
+$('etichettaProve').value = imp.etichetta || '';
+$('etichettaProve').addEventListener('change', e => { imp.etichetta = e.target.value.trim(); salvaImp(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') salvaViaggioCorrente();
   else if (voglioSchermo && !bloccoSchermo) attivaSchermo(true);
@@ -1330,7 +1700,20 @@ window.addEventListener('unhandledrejection', e => registra('Errore non gestito:
 registra('Lettore OBD ' + VERSIONE + ' — ' + navigator.userAgent + ' — Bluetooth ' + (navigator.bluetooth ? 'disponibile' : 'assente'));
 preparaImpostazioni();
 preparaCruscotto();
-inizializzaManutenzione({ kmAuto: () => (stato.valori.A6 != null ? stato.valori.A6 : null), alCambio: aggiornaAvvisoManutenzione });
+inizializzaManutenzione({ chiave: chiaveAuto('obd-manutenzione'), kmAuto: () => (stato.valori.A6 != null ? stato.valori.A6 : null), alCambio: aggiornaAvvisoManutenzione });
+inizializzaRifornimenti({
+  chiave: chiaveAuto('obd-rifornimenti'),
+  kmAttuali: () => datiManutenzione().km,
+  prezzo: () => imp.prezzo,
+  alPrezzo: p => { imp.prezzo = p; salvaImp(); $('impPrezzo').value = String(p); registra('Prezzo carburante aggiornato dal pieno: ' + p + ' €'); },
+  unita: () => (CARBURANTI[imp.carburante] || CARBURANTI.benzina).unita,
+  viaggi: () => viaggiAuto(false),
+  taratura: () => imp.taratura || 0,
+  applicaTaratura: t => { imp.taratura = t; salvaImp(); $('impTaratura').value = String(t); },
+  alKm: km => kmDaRifornimento(km),
+  alCambio: () => { if (schedaAttiva === 'pieni') viaggiAuto(false).then(v => disegnaStatistiche({ viaggi: v, rifornimenti: datiRifornimenti(), manutenzione: datiManutenzione() })); }
+});
+preparaAuto();
 aggiornaAvvisoManutenzione();
 aggiornaPulsanti();
 if (!navigator.bluetooth) {
