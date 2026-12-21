@@ -1,0 +1,1235 @@
+// Lettore OBD — logica principale.
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js';
+import { descriviDTC } from './dtc.js';
+import { decodificaVIN } from './vin.js';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js';
+import { TrasportoDemo } from './demo.js';
+import {
+  ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
+  leggiTesto09, leggiCVN, leggiVIN, leggiStato
+} from './elm.js';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js';
+import { miniGrafico, graficoCompleto } from './grafico.js';
+
+export const VERSIONE = '2.0.0';
+const $ = id => document.getElementById(id);
+const attendi = ms => new Promise(r => setTimeout(r, ms));
+const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ================= Impostazioni ================= */
+const PREDEFINITE = {
+  carburante: 'benzina', cilindrata: 1.4, cilindri: 4, serbatoio: 50, prezzo: 1.85, taratura: 0,
+  cruscotto: ['0D', '0C', '05', 'batteria', 'consumoIst', 'consumoMedio', '04', 'turbo'],
+  grafici: ['0C', '0D', '05', 'consumoOra'], finestra: 60,
+  soglie: { acqua: 108, olio: 135, giri: 0, batteria: 0, velocita: 0 },
+  suoni: true, voce: false, protocollo: '0', veloce: true, riconnessione: true, baud: 38400,
+  tema: 'scuro', gps: false, schermo: true, test: '0-100'
+};
+let imp = carica('obd-impostazioni', {});
+imp = { ...PREDEFINITE, ...imp, soglie: { ...PREDEFINITE.soglie, ...(imp.soglie || {}) } };
+function carica(chiave, base) { try { return JSON.parse(localStorage.getItem(chiave)) || base; } catch (e) { return base; } }
+function salvaImp() { try { localStorage.setItem('obd-impostazioni', JSON.stringify(imp)); } catch (e) { /* spazio esaurito */ } }
+
+const CARBURANTI = {
+  benzina: { afr: 14.7, dens: 745, co2: 2392, unita: 'L' },
+  diesel: { afr: 14.5, dens: 832, co2: 2640, unita: 'L' },
+  gpl: { afr: 15.5, dens: 540, co2: 1665, unita: 'L' },
+  metano: { afr: 17.2, dens: 1000, co2: 2750, unita: 'kg' },
+  etanolo: { afr: 9.8, dens: 785, co2: 1610, unita: 'L' }
+};
+
+/* ================= Stato ================= */
+const stato = {
+  collegato: false, leggendo: false, inCiclo: false, pausa: false, manuale: false,
+  supportati: new Set(), valori: {}, testi: {}, aggiornato: {}, batteria: null, baro: 101,
+  can: true, multipla: false, multiOk: false, multiFallite: 0, mancantiMulti: {}, nulli: {},
+  protocollo: '', versioneAdattatore: '', nome: '', giro: 0, letturaAuto: null, gps: null
+};
+let trasporto = null, elm = null;
+const storia = {};           // id grandezza → [{t, v}]
+const STORIA_MS = 10 * 60 * 1000;
+
+/* ================= Grandezze (dati e valori calcolati) ================= */
+function fonteCarburante() {
+  const s = p => stato.supportati.has(p);
+  if (s('5E')) return { tipo: 'centralina', pids: ['5E'] };
+  if (s('A2') && s('0C')) return { tipo: 'iniezione', pids: ['A2', '0C'] };
+  if (s('10')) return { tipo: 'flusso aria', pids: ['10', '0C'] };
+  if (s('0B') && s('0C') && s('0F')) return { tipo: 'pressione collettore', pids: ['0B', '0C', '0F'] };
+  return null;
+}
+function litriOra() {
+  const v = stato.valori, c = CARBURANTI[imp.carburante], f = fonteCarburante();
+  if (!f) return null;
+  if (v['0C'] !== undefined && v['0C'] < 100 && f.tipo !== 'centralina') return 0;
+  let lh = null;
+  if (f.tipo === 'centralina') lh = v['5E'];
+  else if (f.tipo === 'iniezione' && v.A2 != null && v['0C'] != null) lh = v.A2 * imp.cilindri * v['0C'] / 2 * 60 / 1000 / c.dens;
+  else if (f.tipo === 'flusso aria' && v['10'] != null) lh = v['10'] * 3600 / c.afr / c.dens;
+  else if (f.tipo === 'pressione collettore' && v['0B'] != null && v['0C'] != null && v['0F'] != null) {
+    const maf = v['0B'] * imp.cilindrata * 0.85 * v['0C'] / 120 / (0.287 * (v['0F'] + 273.15));
+    lh = maf * 3600 / c.afr / c.dens;
+  }
+  return lh == null ? null : lh * (1 + (imp.taratura || 0) / 100);
+}
+
+const CALCOLATI = {
+  batteria: { nome: 'Batteria', unita: 'V', dec: 1, richiede: [], valore: () => stato.batteria, disp: () => true },
+  consumoOra: { nome: 'Consumo istantaneo', unita: 'L/h', dec: 1, richiede: () => (fonteCarburante() || {}).pids || [],
+    valore: litriOra, disp: () => !!fonteCarburante() },
+  consumoIst: { nome: 'Consumo istantaneo', unita: 'L/100 km', dec: 1, richiede: () => [...((fonteCarburante() || {}).pids || []), '0D'],
+    valore: () => { const lh = litriOra(), v = stato.valori['0D']; return lh != null && v >= 5 ? Math.min(99, lh / v * 100) : null; },
+    alternativo: () => { const lh = litriOra(); return stato.valori['0D'] < 5 && lh != null ? [formato(lh, 1), 'L/h'] : null; }, disp: () => !!fonteCarburante() && stato.supportati.has('0D') },
+  consumoMedio: { nome: 'Consumo medio viaggio', unita: 'L/100 km', dec: 1, richiede: [],
+    valore: () => (viaggio && viaggio.km > 0.3 ? viaggio.litri / viaggio.km * 100 : null), disp: () => !!fonteCarburante() },
+  kmLitro: { nome: 'Km con un litro (viaggio)', unita: 'km/L', dec: 1, richiede: [],
+    valore: () => (viaggio && viaggio.litri > 0.05 ? viaggio.km / viaggio.litri : null), disp: () => !!fonteCarburante() },
+  turbo: { nome: 'Pressione turbo', unita: 'bar', dec: 2, richiede: ['0B'],
+    valore: () => (stato.valori['0B'] != null ? (stato.valori['0B'] - stato.baro) / 100 : null), disp: () => stato.supportati.has('0B'), min: -1, max: 2.5 },
+  coppia: { nome: 'Coppia motore', unita: 'Nm', dec: 0, richiede: ['62', '63'],
+    valore: () => (stato.valori['62'] != null && stato.valori['63'] != null ? Math.max(0, stato.valori['62']) / 100 * stato.valori['63'] : null),
+    disp: () => stato.supportati.has('62') && stato.supportati.has('63') },
+  potenza: { nome: 'Potenza (stimata)', unita: 'CV', dec: 0, richiede: ['62', '63', '0C'],
+    valore: () => { const c = CALCOLATI.coppia.valore(), g = stato.valori['0C']; return c != null && g != null ? c * g / 9549 * 1.36 : null; },
+    disp: () => stato.supportati.has('62') && stato.supportati.has('63') && stato.supportati.has('0C') },
+  autonomia: { nome: 'Autonomia stimata', unita: 'km', dec: 0, richiede: ['2F'],
+    valore: () => { const l = stato.valori['2F'], m = CALCOLATI.consumoMedio.valore(); return l != null && m ? l / 100 * imp.serbatoio / m * 100 : null; },
+    disp: () => stato.supportati.has('2F') && !!fonteCarburante() },
+  kmViaggio: { nome: 'Km del viaggio', unita: 'km', dec: 1, richiede: ['0D'], valore: () => (viaggio ? viaggio.km : null), disp: () => true },
+  costoViaggio: { nome: 'Costo del viaggio', unita: '€', dec: 2, richiede: [], valore: () => (viaggio ? viaggio.litri * imp.prezzo : null), disp: () => !!fonteCarburante() },
+  velGPS: { nome: 'Velocità GPS', unita: 'km/h', dec: 0, richiede: [], valore: () => (stato.gps && stato.gps.v != null ? stato.gps.v : null), disp: () => imp.gps }
+};
+
+function grandezza(id) {
+  if (CALCOLATI[id]) return { id, ...CALCOLATI[id] };
+  const p = PID[id];
+  if (!p || !pidNumerico(id)) return null;
+  return { id, nome: p.corto || p.nome, unita: p.unita, dec: p.dec, max: p.max, min: p.min, richiede: [id],
+    valore: () => stato.valori[id], disp: () => stato.supportati.has(id) };
+}
+const richiesti = g => (typeof g.richiede === 'function' ? g.richiede() : g.richiede);
+function tutteLeGrandezze() {
+  const ids = [...Object.keys(CALCOLATI), ...Object.keys(PID).filter(pidNumerico)];
+  return ids.map(grandezza).filter(Boolean);
+}
+const disponibile = g => !stato.collegato || g.disp();
+
+/* ================= Interfaccia: stato e schede ================= */
+function impostaStato(testo, tipo) {
+  $('testoStato').textContent = testo;
+  $('pallino').className = 'pallino' + (tipo ? ' ' + tipo : '');
+}
+function aggiornaPulsanti() {
+  const c = stato.collegato;
+  const occupato = c || !!trasporto;
+  $('btnConnetti').hidden = occupato;
+  $('btnConnetti').disabled = !navigator.bluetooth;
+  $('btnUSB').hidden = occupato || !navigator.serial;
+  $('btnDemo').hidden = occupato;
+  $('btnDisconnetti').hidden = !occupato;
+  $('btnDisconnetti').disabled = false;
+  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio'].forEach(id => { $(id).disabled = !c; });
+}
+let schedaAttiva = 'cruscotto';
+function mostraScheda(nome) {
+  schedaAttiva = nome;
+  document.querySelectorAll('#schede button').forEach(x => x.classList.toggle('attiva', x.dataset.scheda === nome));
+  document.querySelectorAll('section.scheda').forEach(s => s.classList.toggle('attiva', s.id === nome));
+  if (nome === 'terminale') disegnaRegistro();
+  if (nome === 'viaggi') { disegnaViaggio(); disegnaElencoViaggi(); }
+  if (nome === 'dati') preparaTabDati();
+  if (nome === 'grafici') preparaGrafici();
+  if (nome === 'prestazioni') disegnaPrestazioni();
+  disegna();
+}
+
+/* ================= Collegamento ================= */
+async function collega(tipo) {
+  sbloccaAudio();
+  stato.manuale = false;
+  trasporto = tipo === 'demo' ? new TrasportoDemo() : tipo === 'usb' ? new TrasportoSeriale(Number(imp.baud)) : new TrasportoBLE();
+  const t = trasporto;
+  t.onDisconnesso = () => connessionePersa(t);
+  aggiornaPulsanti();
+  try {
+    impostaStato('Collegamento…', 'lavoro');
+    stato.nome = await t.connetti();
+    await inizializza();
+    stato.collegato = true;
+    aggiornaPulsanti();
+    impostaStato('Collegato: ' + stato.nome, 'ok');
+    if (imp.schermo) attivaSchermo(true);
+    if (imp.gps) avviaGPS();
+    nuovoViaggio();
+    preparaCruscotto();
+    if (schedaAttiva === 'dati') preparaTabDati();
+    if (schedaAttiva === 'grafici') preparaGrafici();
+    avviaLettura();
+    setTimeout(() => leggiInfoAuto(true), 1500);
+  } catch (e) {
+    const passo = t && t.passo ? ' (durante: ' + t.passo + ')' : '';
+    registra('Errore' + passo + ': ' + testoErrore(e));
+    const annullato = e && e.name === 'NotFoundError' && /cancel|annull|chooser/i.test(e.message || '');
+    chiudi(annullato ? 'Non collegato' : 'Errore', annullato ? '' : 'errore');
+    if (!annullato) alert('Collegamento non riuscito' + passo + ':\n' + testoErrore(e) + '\n\nApri la scheda Terminale e premi «Copia registro».');
+  }
+}
+
+async function inizializza() {
+  elm = new ELM(trasporto);
+  impostaStato('Inizializzo ' + stato.nome + '…', 'lavoro');
+  await elm.comando('ATZ', 5000).catch(() => {});
+  await attendi(300);
+  for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT1']) await elm.comando(c).catch(() => {});
+  await elm.comando('ATSP' + imp.protocollo).catch(() => {});
+  stato.versioneAdattatore = await elm.comando('ATI').catch(() => '');
+  impostaStato('Cerco la centralina…', 'lavoro');
+  stato.supportati = await pidSupportati(elm);
+  if (!stato.supportati.size) throw new Error("L'auto non risponde. Il quadro è acceso? L'adattatore è inserito bene? Prova a scegliere il protocollo a mano in Impostazioni.");
+  const prot = await elm.comando('ATDPN').catch(() => '');
+  const p = parseInt(prot.replace(/^A/i, '').trim(), 16);
+  stato.can = isNaN(p) || (p >= 6 && p <= 9);
+  stato.protocollo = (await elm.comando('ATDP').catch(() => '')).replace(/^AUTO,\s*/i, '');
+  registra('Protocollo ' + stato.protocollo + ' (' + prot + ') — dati disponibili: ' + [...stato.supportati].join(' '));
+  // Con CAN, le letture continue vanno solo alla centralina motore: più veloci e senza risposte doppie.
+  elm.indirizzi = null;
+  if (stato.can && !isNaN(p)) {
+    const indirizzi = (p === 6 || p === 8) ? { fisico: '7E0', funzionale: '7DF' } : { fisico: 'DA10F1', funzionale: 'DB33F1' };
+    elm.indirizzi = indirizzi;
+    elm.intestazione = indirizzi.funzionale;
+    await elm.indirizza('fisico');
+    const prova = await elm.comando('0100').catch(() => '');
+    if (senzaDati(prova)) {
+      registra('La centralina motore non risponde all\'indirizzo diretto: uso quello generale');
+      await elm.indirizza('funzionale');
+      elm.indirizzi = null;
+    }
+  }
+  stato.multipla = stato.can && imp.veloce;
+  stato.multiOk = false; stato.multiFallite = 0; stato.mancantiMulti = {}; stato.nulli = {};
+  stato.valori = {}; stato.testi = {};
+  if (stato.supportati.has('33')) {
+    const b = await leggiByte(elm, '33').catch(() => null);
+    if (b) stato.baro = b[0];
+  }
+}
+
+function chiudi(testo, tipo) {
+  stato.leggendo = false;
+  stato.collegato = false;
+  const t = trasporto; trasporto = null; elm = null;
+  if (t) { try { t.disconnetti(); } catch (e) { /* già chiuso */ } }
+  chiudiViaggio();
+  fermaGPS();
+  aggiornaPulsanti();
+  impostaStato(testo || 'Non collegato', tipo || '');
+}
+
+async function connessionePersa(t) {
+  if (t !== trasporto || stato.manuale) return;
+  registra('Il collegamento con l\'adattatore si è interrotto');
+  if (!imp.riconnessione || !t.riconnetti) { chiudi('Adattatore scollegato', 'errore'); return; }
+  stato.leggendo = false;
+  stato.collegato = false;
+  aggiornaPulsanti();
+  for (let i = 1; i <= 20 && trasporto === t && !stato.manuale; i++) {
+    impostaStato('Ricollego… (tentativo ' + i + ')', 'lavoro');
+    await attendi(i === 1 ? 1000 : 3000);
+    if (trasporto !== t || stato.manuale) return;
+    try {
+      await t.riconnetti();
+      const vecchiSupportati = stato.supportati;
+      await inizializza();
+      if (!stato.supportati.size) stato.supportati = vecchiSupportati;
+      stato.collegato = true;
+      aggiornaPulsanti();
+      impostaStato('Collegato: ' + stato.nome, 'ok');
+      registra('Ricollegato');
+      avviaLettura();
+      return;
+    } catch (e) { registra('Tentativo ' + i + ' non riuscito: ' + testoErrore(e)); }
+  }
+  if (trasporto === t) chiudi('Adattatore scollegato', 'errore');
+}
+
+/* ================= Lettura continua ================= */
+// Ferma la lettura continua il tempo di un'operazione (errori, informazioni…).
+async function sospendi(f) {
+  stato.pausa = true;
+  while (stato.inCiclo) await attendi(30);
+  try { return await f(); } finally { stato.pausa = false; }
+}
+
+function pidDaLeggere() {
+  const ids = new Set(['0D', '0C']);
+  imp.cruscotto.forEach(id => ids.add(id));
+  if (schedaAttiva === 'grafici' || graficiAttivi) imp.grafici.forEach(id => ids.add(id));
+  if (imp.soglie.acqua) ids.add('05');
+  if (imp.soglie.olio) ids.add('5C');
+  ['consumoOra', 'consumoIst', 'autonomia'].forEach(id => ids.add(id));
+  if (hudAperto) ['05', 'consumoIst'].forEach(id => ids.add(id));
+  const pids = [];
+  for (const id of ids) {
+    const g = grandezza(id);
+    if (!g) continue;
+    for (const p of richiesti(g)) if (stato.supportati.has(p) && PID[p] && !pids.includes(p)) pids.push(p);
+  }
+  return pids.filter(p => !(stato.nulli[p] >= 5 && stato.giro % 20));
+}
+
+function salvaValore(pid, b) {
+  if (!b) {
+    stato.nulli[pid] = (stato.nulli[pid] || 0) + 1;
+    return;
+  }
+  stato.nulli[pid] = 0;
+  const p = PID[pid];
+  if (p.testo) stato.testi[pid] = p.testo(b);
+  if (p.f) {
+    const v = p.f(b);
+    if (v == null || isNaN(v)) return;
+    stato.valori[pid] = v;
+    stato.aggiornato[pid] = Date.now();
+    aggiungiStoria(pid, v);
+    if (pid === '0D') aggiornaPrestazione(Date.now(), v);
+  }
+}
+
+async function leggiGruppo(pids) {
+  const singoli = [];
+  const veloci = stato.multipla ? pids.filter(p => PID[p].n <= 4 && !(stato.mancantiMulti[p] >= 3)) : [];
+  for (let i = 0; i < veloci.length; i += 6) {
+    const gruppo = veloci.slice(i, i + 6);
+    const esito = gruppo.length > 1 ? await leggiByteMultipli(elm, gruppo).catch(() => null) : null;
+    if (!esito) {
+      if (gruppo.length > 1 && !stato.multiOk && ++stato.multiFallite >= 2) {
+        stato.multipla = false;
+        registra("L'auto non accetta più dati per richiesta: passo alla lettura uno alla volta");
+      }
+      singoli.push(...gruppo);
+      continue;
+    }
+    stato.multiOk = true;
+    for (const p of gruppo) {
+      if (esito[p]) { salvaValore(p, esito[p]); stato.mancantiMulti[p] = 0; }
+      else { stato.mancantiMulti[p] = (stato.mancantiMulti[p] || 0) + 1; singoli.push(p); }
+    }
+  }
+  for (const p of pids) if (!veloci.includes(p)) singoli.push(p);
+  for (const p of singoli) salvaValore(p, await leggiByte(elm, p).catch(() => null));
+}
+
+let fallimentiDiFila = 0;
+async function avviaLettura() {
+  if (stato.leggendo) return;
+  stato.leggendo = true;
+  const mio = elm;
+  while (stato.leggendo && elm === mio) {
+    if (stato.pausa) { await attendi(100); continue; }
+    stato.inCiclo = true;
+    elm.silenzioso = !$('registroLetture').checked;
+    try {
+      const pids = pidDaLeggere();
+      await leggiGruppo(pids);
+      // A rotazione, un dato in più per la scheda «Tutti i dati» (più spesso se è aperta).
+      const altri = [...stato.supportati].filter(p => PID[p] && (PID[p].f || PID[p].testo) && p !== '01' && !pids.includes(p) && !PID_SUPPORTO.includes(p));
+      if (altri.length && (schedaAttiva === 'dati' || stato.giro % 4 === 0)) {
+        const p = altri[stato.giro % altri.length];
+        salvaValore(p, await leggiByte(elm, p).catch(() => null));
+      }
+      if (stato.giro % 5 === 0) {
+        const r = await elm.comando('ATRV').catch(() => '');
+        const v = parseFloat(r.replace(',', '.'));
+        if (!isNaN(v)) { stato.batteria = v; aggiungiStoria('batteria', v); }
+      }
+      fallimentiDiFila = 0;
+      if (stato.collegato) impostaStato('Collegato: ' + stato.nome, 'ok');
+    } catch (e) {
+      fallimentiDiFila++;
+      registra('Lettura non riuscita: ' + testoErrore(e));
+      if (fallimentiDiFila >= 3) impostaStato("L'auto non risponde…", 'lavoro');
+      await attendi(500);
+    } finally {
+      if (elm) elm.silenzioso = false;
+      stato.inCiclo = false;
+    }
+    dopoLettura();
+    stato.giro++;
+    await attendi(30);
+  }
+}
+
+function aggiungiStoria(id, v) {
+  const a = storia[id] || (storia[id] = []);
+  const t = Date.now();
+  a.push({ t, v });
+  while (a.length && a[0].t < t - STORIA_MS) a.shift();
+}
+
+function dopoLettura() {
+  for (const id of Object.keys(CALCOLATI)) {
+    if (id === 'batteria') continue;
+    const v = CALCOLATI[id].valore();
+    if (v != null && !isNaN(v)) aggiungiStoria(id, v);
+  }
+  aggiornaViaggio();
+  controllaAllarmi();
+}
+
+/* ================= Cruscotto ================= */
+function preparaCruscotto() {
+  const griglia = $('griglia');
+  griglia.textContent = '';
+  imp.cruscotto.forEach((id, i) => {
+    const g = grandezza(id);
+    if (!g) return;
+    const r = document.createElement('div');
+    r.className = 'riquadro' + (i === 0 ? ' grande' : '');
+    r.dataset.id = id;
+    r.innerHTML = '<canvas class="mini"></canvas><div class="etichetta"></div><div class="valore"><span class="num">–</span><span class="unita"></span></div>' +
+      (g.max ? '<div class="barra"><div></div></div>' : '');
+    r.querySelector('.etichetta').textContent = g.nome;
+    r.querySelector('.unita').textContent = g.unita;
+    if (stato.collegato && !g.disp()) r.querySelector('.num').textContent = 'n.d.';
+    r.addEventListener('click', () => {
+      imp.grafici = [id, ...imp.grafici.filter(x => x !== id)].slice(0, 4);
+      salvaImp();
+      mostraScheda('grafici');
+    });
+    griglia.append(r);
+  });
+}
+function disegnaCruscotto() {
+  document.querySelectorAll('#griglia .riquadro').forEach(r => {
+    const g = grandezza(r.dataset.id);
+    if (!g) return;
+    const v = g.valore();
+    const num = r.querySelector('.num');
+    const alt = (v == null || isNaN(v)) && g.alternativo ? g.alternativo() : null;
+    if (stato.collegato && !g.disp()) num.textContent = 'n.d.';
+    else num.textContent = alt ? alt[0] : v == null || isNaN(v) ? '–' : formato(v, g.dec);
+    r.querySelector('.unita').textContent = alt ? alt[1] : g.unita;
+    const barra = r.querySelector('.barra > div');
+    if (barra && v != null) {
+      const min = g.min || 0;
+      barra.style.width = Math.max(0, Math.min(100, (v - min) / (g.max - min) * 100)) + '%';
+      barra.classList.toggle('alta', r.dataset.id === '0C' && imp.soglie.giri ? v > imp.soglie.giri : v / g.max > 0.85 && r.dataset.id === '0C');
+    }
+    r.classList.toggle('allarme', allarmiAttivi.has(r.dataset.id));
+    if (storia[r.dataset.id]) miniGrafico(r.querySelector('canvas'), storia[r.dataset.id], 60);
+  });
+}
+function disegnaEditor() {
+  const ed = $('editorCruscotto');
+  ed.textContent = '';
+  const scelti = imp.cruscotto.map(grandezza).filter(Boolean);
+  const altri = tutteLeGrandezze().filter(g => !imp.cruscotto.includes(g.id))
+    .sort((a, b) => (disponibile(b) - disponibile(a)) || a.nome.localeCompare(b.nome));
+  const voce = (g, scelto, i) => {
+    const d = document.createElement('div');
+    d.className = 'voce' + (disponibile(g) ? '' : ' non-disp');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = scelto;
+    cb.addEventListener('change', () => {
+      imp.cruscotto = scelto ? imp.cruscotto.filter(x => x !== g.id) : [...imp.cruscotto, g.id];
+      salvaImp(); preparaCruscotto(); disegnaEditor();
+    });
+    const s = document.createElement('span');
+    s.textContent = g.nome + (g.unita ? ' (' + g.unita + ')' : '') + (disponibile(g) ? '' : ' — non disponibile su questa auto');
+    d.append(cb, s);
+    if (scelto) {
+      const su = document.createElement('button'); su.className = 'piccolo'; su.textContent = '↑'; su.disabled = i === 0;
+      su.addEventListener('click', () => { const a = imp.cruscotto; [a[i - 1], a[i]] = [a[i], a[i - 1]]; salvaImp(); preparaCruscotto(); disegnaEditor(); });
+      const giu = document.createElement('button'); giu.className = 'piccolo'; giu.textContent = '↓'; giu.disabled = i === imp.cruscotto.length - 1;
+      giu.addEventListener('click', () => { const a = imp.cruscotto; [a[i + 1], a[i]] = [a[i], a[i + 1]]; salvaImp(); preparaCruscotto(); disegnaEditor(); });
+      d.append(su, giu);
+    }
+    ed.append(d);
+  };
+  const t1 = document.createElement('div'); t1.className = 'nota'; t1.textContent = 'Nel cruscotto (il primo è il riquadro grande):';
+  ed.append(t1);
+  scelti.forEach((g, i) => voce(g, true, i));
+  const t2 = document.createElement('div'); t2.className = 'nota'; t2.style.marginTop = '10px'; t2.textContent = 'Da aggiungere:';
+  ed.append(t2);
+  altri.forEach(g => voce(g, false));
+}
+
+/* ================= Grafici ================= */
+let graficiInPausa = false, graficiAttivi = false;
+function preparaGrafici() {
+  const cont = $('pannelliGrafici');
+  cont.textContent = '';
+  const tutte = tutteLeGrandezze().filter(disponibile);
+  for (let i = 0; i < 4; i++) {
+    const p = document.createElement('div');
+    p.className = 'pannello-grafico';
+    const testa = document.createElement('div'); testa.className = 'testa';
+    const sel = document.createElement('select');
+    sel.innerHTML = '<option value="">— nessuno —</option>' +
+      tutte.map(g => '<option value="' + g.id + '">' + esc(g.nome + (g.unita ? ' (' + g.unita + ')' : '')) + '</option>').join('');
+    sel.value = imp.grafici[i] || '';
+    sel.addEventListener('change', () => { imp.grafici[i] = sel.value; imp.grafici = imp.grafici.slice(0, 4); salvaImp(); disegnaGrafici(); });
+    const att = document.createElement('span'); att.className = 'attuale';
+    testa.append(sel, att);
+    const c = document.createElement('canvas');
+    p.append(testa, c);
+    cont.append(p);
+  }
+  $('finestraGrafico').value = String(imp.finestra);
+  disegnaGrafici();
+}
+function disegnaGrafici() {
+  if (graficiInPausa) return;
+  document.querySelectorAll('#pannelliGrafici .pannello-grafico').forEach((p, i) => {
+    const id = imp.grafici[i];
+    const c = p.querySelector('canvas');
+    p.querySelector('canvas').style.display = id ? '' : 'none';
+    const g = id && grandezza(id);
+    if (!g) { p.querySelector('.attuale').textContent = ''; return; }
+    const v = g.valore();
+    p.querySelector('.attuale').textContent = v == null || isNaN(v) ? '–' : formato(v, g.dec) + ' ' + g.unita;
+    graficoCompleto(c, storia[id] || [], Number(imp.finestra), { colore: ['#3fa7ff', '#3ccf7a', '#f5b83d', '#ff7ab6'][i] });
+  });
+}
+
+/* ================= Tutti i dati ================= */
+function preparaTabDati() {
+  const tab = $('tabDati');
+  tab.textContent = '';
+  const pids = [...stato.supportati].filter(p => PID[p] && (PID[p].f || PID[p].testo) && p !== '01' && !PID_SUPPORTO.includes(p)).sort();
+  if (!pids.length) { tab.innerHTML = '<tr><td class="vuoto">Collega l\'adattatore.</td></tr>'; return; }
+  for (const p of pids) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td class="sx"></td><td></td>';
+    tr.firstChild.textContent = PID[p].nome;
+    tr.firstChild.title = 'PID ' + p;
+    tr.lastChild.id = 'dato_' + p;
+    tab.append(tr);
+  }
+  disegnaTabDati();
+}
+function disegnaTabDati() {
+  for (const p of stato.supportati) {
+    const el = $('dato_' + p);
+    if (!el) continue;
+    if (PID[p].testo && stato.testi[p]) el.textContent = stato.testi[p];
+    else if (stato.valori[p] != null) el.textContent = formato(stato.valori[p], PID[p].dec) + ' ' + PID[p].unita;
+  }
+}
+
+/* ================= Errori ================= */
+let ultimoReferto = null;
+async function leggiErrori() {
+  if (!elm) return;
+  const btn = $('btnLeggiErrori');
+  btn.disabled = true; btn.textContent = 'Lettura…';
+  try {
+    await sospendi(async () => {
+      await elm.indirizza('funzionale');
+      const st = await leggiStato(elm).catch(() => null);
+      mostraSpia(st);
+      const memorizzati = await leggiDTC(elm, '03', stato.can);
+      const inAttesa = (await leggiDTC(elm, '07', stato.can).catch(() => [])).filter(c => !memorizzati.includes(c));
+      const permanenti = stato.can ? await leggiDTC(elm, '0A', true).catch(() => []) : [];
+      await elm.indirizza('fisico');
+      const fermo = memorizzati.length ? await leggiFermoImmagine(elm).catch(() => null) : null;
+      ultimoReferto = { data: new Date(), memorizzati, inAttesa, permanenti, fermo, spia: st };
+    });
+    disegnaErrori();
+  } catch (e) {
+    alert('Lettura degli errori non riuscita: ' + testoErrore(e));
+  } finally {
+    btn.disabled = !stato.collegato; btn.textContent = 'Leggi errori';
+  }
+}
+function mostraSpia(st) {
+  if (!st) return;
+  $('iconaSpia').textContent = st.spia ? '🟠' : '🟢';
+  $('testoSpia').textContent = 'Spia motore ' + (st.spia ? 'ACCESA' : 'spenta') + ' — errori memorizzati: ' + st.quanti;
+}
+function disegnaErrori() {
+  const r = ultimoReferto;
+  const elenco = $('elencoErrori');
+  elenco.textContent = '';
+  $('btnCondividiErrori').disabled = !r;
+  if (!r) return;
+  const tutti = [...r.memorizzati.map(c => [c, 'memorizzato']), ...r.inAttesa.map(c => [c, 'in osservazione']),
+    ...r.permanenti.filter(c => !r.memorizzati.includes(c)).map(c => [c, 'permanente'])];
+  if (!tutti.length) {
+    elenco.innerHTML = '<div class="codice"><b>Nessun errore</b><p>La centralina non ha codici di errore.</p></div>';
+  }
+  const marca = vinDecodificato ? vinDecodificato.costruttore.split(' (')[0] : '';
+  for (const [codice, tipo] of tutti) {
+    const d = document.createElement('div'); d.className = 'codice';
+    const t = document.createElement('span');
+    t.className = 'tipo' + (tipo === 'in osservazione' ? ' attesa' : tipo === 'permanente' ? ' permanente' : '');
+    t.textContent = tipo;
+    const b = document.createElement('b'); b.textContent = codice;
+    const p = document.createElement('p'); p.textContent = descriviDTC(codice);
+    const a = document.createElement('a');
+    a.href = 'https://www.google.com/search?q=' + encodeURIComponent(codice + ' ' + marca + ' causa');
+    a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Cerca cause e soluzioni ↗';
+    d.append(t, b, p, a);
+    elenco.append(d);
+  }
+  const fi = $('fermoImmagine');
+  fi.textContent = '';
+  if (r.fermo && r.fermo.valori.length) {
+    const h = document.createElement('h2'); h.textContent = 'Fermo immagine — situazione quando è comparso ' + r.fermo.codice;
+    const tab = document.createElement('table'); tab.className = 'tabella';
+    for (const { pid, b } of r.fermo.valori) {
+      const p = PID[pid];
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td class="sx"></td><td></td>';
+      tr.firstChild.textContent = p.nome;
+      tr.lastChild.textContent = p.testo ? p.testo(b) : formato(p.f(b), p.dec) + ' ' + p.unita;
+      tab.append(tr);
+    }
+    fi.append(h, tab);
+  }
+}
+function testoReferto() {
+  const r = ultimoReferto;
+  if (!r) return '';
+  const righe = ['Diagnosi OBD — ' + r.data.toLocaleString('it-IT')];
+  if (vinLetto) righe.push('Telaio: ' + vinLetto + (vinDecodificato ? ' (' + vinDecodificato.costruttore + (vinDecodificato.anno ? ', ' + vinDecodificato.anno : '') + ')' : ''));
+  if (r.spia) righe.push('Spia motore: ' + (r.spia.spia ? 'accesa' : 'spenta'));
+  const blocco = (titolo, l) => { if (l.length) { righe.push('', titolo + ':'); l.forEach(c => righe.push('  ' + c + ' — ' + descriviDTC(c))); } };
+  blocco('Errori memorizzati', r.memorizzati);
+  blocco('Errori in osservazione', r.inAttesa);
+  blocco('Errori permanenti', r.permanenti);
+  if (!r.memorizzati.length && !r.inAttesa.length && !r.permanenti.length) righe.push('', 'Nessun errore.');
+  if (r.fermo) {
+    righe.push('', 'Fermo immagine (' + r.fermo.codice + '):');
+    r.fermo.valori.forEach(({ pid, b }) => { const p = PID[pid]; righe.push('  ' + p.nome + ': ' + (p.testo ? p.testo(b) : formato(p.f(b), p.dec) + ' ' + p.unita)); });
+  }
+  return righe.join('\n');
+}
+async function condividiErrori() {
+  const testo = testoReferto();
+  if (navigator.share) { try { await navigator.share({ title: 'Diagnosi OBD', text: testo }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(testo); alert('Diagnosi copiata: puoi incollarla in un messaggio.'); }
+  catch (e) { scarica('diagnosi.txt', testo, 'text/plain'); }
+}
+async function cancellaErrori() {
+  if (!elm) return;
+  if (!confirm('Cancellare i codici di errore e spegnere la spia motore?\n\nFallo solo a motore SPENTO e quadro acceso, e solo dopo aver annotato o condiviso i codici.')) return;
+  try {
+    await sospendi(async () => {
+      await elm.indirizza('funzionale');
+      const r = await elm.comando('04', 10000);
+      await elm.indirizza('fisico');
+      if (senzaDati(r) || !r.replace(/\s/g, '').includes('44')) throw new Error('La centralina ha rifiutato la richiesta (motore acceso?)');
+    });
+    alert('Errori cancellati.');
+    ultimoReferto = null;
+    $('elencoErrori').innerHTML = '<div class="vuoto">Errori cancellati. Premi «Leggi errori» per controllare.</div>';
+    $('fermoImmagine').textContent = '';
+    leggiErrori();
+  } catch (e) {
+    alert('Cancellazione non riuscita: ' + testoErrore(e));
+  }
+}
+
+/* ================= Informazioni sull'auto ================= */
+let vinLetto = '', vinDecodificato = null;
+async function leggiInfoAuto(automatico) {
+  if (!elm) return;
+  const btn = $('btnInfoAuto');
+  btn.disabled = true; btn.textContent = 'Lettura…';
+  try {
+    const info = await sospendi(async () => {
+      const s = p => stato.supportati.has(p);
+      const leggi = async p => (s(p) ? await leggiByte(elm, p).catch(() => null) : null);
+      const st = await leggiStato(elm).catch(() => null);
+      const valori = {};
+      for (const p of ['1C', '51', '13', '21', '4D', '31', '4E', '30', 'A6', '7F']) {
+        const b = await leggi(p);
+        if (b) valori[p] = b;
+      }
+      await elm.indirizza('funzionale');
+      const vin = await leggiVIN(elm).catch(() => '');
+      const nome = await leggiTesto09(elm, '0A').catch(() => '');
+      const cal = await leggiTesto09(elm, '04').catch(() => '');
+      const cvn = await leggiCVN(elm).catch(() => '');
+      await elm.indirizza('fisico');
+      return { st, valori, vin, nome, cal, cvn };
+    });
+    vinLetto = info.vin; vinDecodificato = decodificaVIN(info.vin);
+    mostraSpia(info.st);
+    disegnaInfoAuto(info);
+  } catch (e) {
+    if (!automatico) alert('Lettura non riuscita: ' + testoErrore(e));
+  } finally {
+    btn.disabled = !stato.collegato; btn.textContent = 'Aggiorna informazioni';
+  }
+}
+function righeTabella(id, righe) {
+  const tab = $(id);
+  tab.textContent = '';
+  righe.filter(r => r[1] !== '' && r[1] != null).forEach(([a, b]) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td class="sx"></td><td></td>';
+    tr.firstChild.textContent = a; tr.lastChild.textContent = b;
+    tab.append(tr);
+  });
+  if (!tab.children.length) tab.innerHTML = '<tr><td class="vuoto">Dati non disponibili su questa auto.</td></tr>';
+}
+function disegnaInfoAuto(info) {
+  const v = info.valori, val = p => (v[p] ? PID[p].f ? PID[p].f(v[p]) : null : null);
+  const testo = p => (v[p] && PID[p].testo ? PID[p].testo(v[p]) : '');
+  const d = vinDecodificato;
+  righeTabella('tabVeicolo', [
+    ['Numero di telaio (VIN)', info.vin || 'non fornito'],
+    ['Costruttore', d ? d.costruttore : ''],
+    ['Paese di produzione', d ? d.paese : ''],
+    ['Anno modello (se codificato)', d && d.anno ? String(d.anno) : ''],
+    ['Carburante', testo('51')],
+    ['Standard OBD', testo('1C')],
+    ['Sonde lambda', testo('13')],
+    ['Protocollo', stato.protocollo],
+    ['Adattatore', stato.versioneAdattatore],
+    ['Batteria', stato.batteria ? formato(stato.batteria, 1) + ' V' : '']
+  ]);
+  const num = (p, suff) => (val(p) != null ? formato(val(p), 0) + suff : '');
+  righeTabella('tabContatori', [
+    ['Contachilometri', num('A6', ' km')],
+    ['Km da quando sono stati cancellati gli errori', num('31', ' km')],
+    ['Tempo da quando sono stati cancellati gli errori', val('4E') != null ? durataLunga(val('4E')) : ''],
+    ['Avviamenti a caldo da allora', num('30', '')],
+    ['Km percorsi con la spia accesa', num('21', ' km')],
+    ['Tempo con la spia accesa', val('4D') != null ? durataLunga(val('4D')) : ''],
+    ['Ore di funzionamento del motore', num('7F', ' h')]
+  ]);
+  righeTabella('tabCentralina', [
+    ['Nome', info.nome], ['Calibrazione (software)', info.cal], ['Codice di verifica (CVN)', info.cvn]
+  ]);
+  const el = $('elencoMonitor');
+  el.textContent = '';
+  if (info.st) {
+    const nonPronti = info.st.monitor.filter(m => !m.pronto);
+    $('riepilogoMonitor').textContent = (info.st.diesel ? 'Motore diesel. ' : 'Motore a benzina. ') +
+      (nonPronti.length ? 'Test non ancora completati: ' + nonPronti.length + '. Guida ancora (città ed extraurbano) prima della revisione.'
+        : 'Tutti i test sono completati: pronto per il controllo emissioni.');
+    for (const m of info.st.monitor) {
+      const r = document.createElement('div'); r.className = 'monitor';
+      r.innerHTML = '<span></span><span></span>';
+      r.firstChild.textContent = m.nome;
+      r.lastChild.textContent = m.pronto ? '✓ completato' : '⏳ da completare';
+      r.lastChild.className = m.pronto ? 'ok' : 'no';
+      el.append(r);
+    }
+  } else $('riepilogoMonitor').textContent = 'Dato non disponibile.';
+}
+function durataLunga(min) {
+  const g = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), m = Math.round(min % 60);
+  return (g ? g + ' g ' : '') + (g || h ? h + ' h ' : '') + m + ' min';
+}
+function durata(sec) {
+  sec = Math.round(sec);
+  const g = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+  if (g) return g + ' g ' + h + ' h';
+  if (h) return h + ' h ' + m + ' min';
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+/* ================= Viaggi ================= */
+let viaggio = null, ultimoTempoViaggio = null, ultimoSalvataggio = 0, ultimoCampione = 0;
+function nuovoViaggio() {
+  viaggio = {
+    id: Date.now(), inizio: Date.now(), fine: Date.now(), demo: trasporto && trasporto.tipo === 'demo',
+    km: 0, kmGPS: 0, litri: 0, vmax: 0, gmax: 0, tmax: null, vSomma: 0, tempoMoto: 0,
+    carburante: imp.carburante, prezzo: imp.prezzo, campioni: []
+  };
+  ultimoTempoViaggio = null;
+}
+function aggiornaViaggio() {
+  if (!viaggio) return;
+  const ora = Date.now();
+  const v = stato.valori['0D'], g = stato.valori['0C'], acqua = stato.valori['05'];
+  if (ultimoTempoViaggio) {
+    const dt = (ora - ultimoTempoViaggio) / 3600000;
+    if (dt > 0 && dt < 5 / 3600) {
+      if (v != null) { viaggio.km += v * dt; if (v > 2) viaggio.tempoMoto += dt; }
+      const lh = litriOra();
+      if (lh != null) viaggio.litri += lh * dt;
+    }
+  }
+  ultimoTempoViaggio = ora;
+  viaggio.fine = ora;
+  if (v != null) viaggio.vmax = Math.max(viaggio.vmax, v);
+  if (g != null) viaggio.gmax = Math.max(viaggio.gmax, g);
+  if (acqua != null) viaggio.tmax = viaggio.tmax == null ? acqua : Math.max(viaggio.tmax, acqua);
+  if (ora - ultimoCampione >= 1000) {
+    ultimoCampione = ora;
+    const c = { t: ora };
+    for (const p of ['0D', '0C', '05', '04', '11', '0B', '10', '5C', '2F', '0F']) if (stato.valori[p] != null) c[p] = Math.round(stato.valori[p] * 100) / 100;
+    if (stato.batteria != null) c.batteria = stato.batteria;
+    const lh = litriOra(); if (lh != null) c.lh = Math.round(lh * 100) / 100;
+    if (stato.gps && ora - stato.gps.t < 5000) { c.lat = stato.gps.lat; c.lon = stato.gps.lon; if (stato.gps.v != null) c.vgps = Math.round(stato.gps.v); }
+    viaggio.campioni.push(c);
+    if (viaggio.campioni.length > 30000) viaggio.campioni.shift();
+  }
+  if (ora - ultimoSalvataggio > 30000) { ultimoSalvataggio = ora; salvaViaggioCorrente(); }
+}
+function viaggioDaTenere(v) { return v && (v.km > 0.05 || v.fine - v.inizio > 60000); }
+function salvaViaggioCorrente() {
+  if (!viaggioDaTenere(viaggio)) return Promise.resolve();
+  return salvaViaggio({ ...viaggio, campioni: viaggio.campioni.slice() }).catch(e => registra('Salvataggio viaggio non riuscito: ' + testoErrore(e)));
+}
+function chiudiViaggio() {
+  if (!viaggio) return;
+  const v = viaggio;
+  viaggio = null;
+  if (viaggioDaTenere(v)) salvaViaggio(v).then(() => { if (schedaAttiva === 'viaggi') disegnaElencoViaggi(); });
+  else eliminaViaggio(v.id).catch(() => {});
+}
+function riepilogo(v) {
+  const c = CARBURANTI[v.carburante] || CARBURANTI.benzina;
+  const ore = (v.fine - v.inizio) / 3600000;
+  return {
+    durata: durata((v.fine - v.inizio) / 1000),
+    km: formato(v.km, 1) + ' km' + (v.kmGPS > 0.05 ? ' (GPS ' + formato(v.kmGPS, 1) + ')' : ''),
+    media: v.tempoMoto > 0 ? formato(v.km / v.tempoMoto, 0) + ' km/h' : '–',
+    mediaTot: ore > 0 ? formato(v.km / ore, 0) + ' km/h' : '–',
+    vmax: formato(v.vmax, 0) + ' km/h',
+    gmax: formato(v.gmax, 0) + ' giri/min',
+    tmax: v.tmax != null ? formato(v.tmax, 0) + ' °C' : '–',
+    litri: v.litri > 0 ? formato(v.litri, 2) + ' ' + c.unita : '–',
+    consumo: v.km > 0.3 && v.litri > 0 ? formato(v.litri / v.km * 100, 1) + ' ' + c.unita + '/100 km — ' + formato(v.km / v.litri, 1) + ' km/' + c.unita : '–',
+    costo: v.litri > 0 ? formato(v.litri * v.prezzo, 2) + ' €' : '–',
+    co2: v.litri > 0 && v.km > 0.3 ? formato(v.litri * c.co2 / 1000, 1) + ' kg (' + formato(v.litri * c.co2 / v.km, 0) + ' g/km)' : '–'
+  };
+}
+function righeRiepilogo(r) {
+  return [['Durata', r.durata], ['Distanza', r.km], ['Velocità media in movimento', r.media], ['Velocità media totale', r.mediaTot],
+    ['Velocità massima', r.vmax], ['Giri massimi', r.gmax], ['Temperatura acqua massima', r.tmax],
+    ['Carburante usato (stima)', r.litri], ['Consumo medio', r.consumo], ['Costo stimato', r.costo], ['CO₂ emessa', r.co2]];
+}
+function disegnaViaggio() {
+  if (!viaggio) { righeTabella('tabViaggio', [['Stato', 'Nessun viaggio in corso: collega l\'adattatore']]); return; }
+  const f = fonteCarburante();
+  righeTabella('tabViaggio', [...righeRiepilogo(riepilogo(viaggio)), ['Letture salvate', formato(viaggio.campioni.length)],
+    ['Consumo calcolato da', f ? f.tipo : 'non disponibile su questa auto']]);
+}
+async function disegnaElencoViaggi() {
+  const el = $('elencoViaggi');
+  const lista = await elencoViaggi().catch(() => []);
+  el.textContent = '';
+  if (!lista.length) { el.innerHTML = '<div class="vuoto">Nessun viaggio salvato.</div>'; return; }
+  for (const v of lista) {
+    const r = riepilogo(v);
+    const d = document.createElement('div'); d.className = 'viaggio-voce';
+    d.innerHTML = '<div class="titolo"></div><div class="dettagli"></div>';
+    d.firstChild.textContent = new Date(v.inizio).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
+    if (v.demo) d.firstChild.insertAdjacentHTML('beforeend', '<span class="etichetta-demo">prova</span>');
+    d.lastChild.textContent = r.km + ' · ' + r.durata + (r.consumo !== '–' ? ' · ' + r.consumo.split(' — ')[0] : '') + (r.costo !== '–' ? ' · ' + r.costo : '');
+    d.addEventListener('click', () => apriViaggio(v.id));
+    el.append(d);
+  }
+}
+async function apriViaggio(id) {
+  const v = await leggiViaggio(id);
+  const box = $('dettaglioViaggio');
+  box.textContent = '';
+  if (!v) return;
+  const h = document.createElement('h2');
+  h.textContent = 'Viaggio del ' + new Date(v.inizio).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
+  const tab = document.createElement('table'); tab.className = 'tabella'; tab.id = 'tabDettaglio';
+  box.append(h, tab);
+  righeTabella('tabDettaglio', righeRiepilogo(riepilogo(v)));
+  const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:100%;height:150px;margin-top:10px';
+  box.append(canvas);
+  const pul = document.createElement('div'); pul.className = 'pulsanti'; pul.style.marginTop = '10px';
+  const bottone = (t, f, cl) => { const b = document.createElement('button'); b.textContent = t; if (cl) b.className = cl; b.addEventListener('click', f); pul.append(b); };
+  bottone('Scarica CSV', () => scarica(nomeFile(v, 'csv'), csvViaggio(v), 'text/csv;charset=utf-8'));
+  if (v.campioni.some(c => c.lat != null)) bottone('Scarica GPX (percorso)', () => scarica(nomeFile(v, 'gpx'), gpxViaggio(v), 'application/gpx+xml'));
+  bottone('Elimina', async () => { if (confirm('Eliminare questo viaggio?')) { await eliminaViaggio(v.id); box.textContent = ''; disegnaElencoViaggi(); } }, 'pericolo');
+  box.append(pul);
+  const punti = v.campioni.filter(c => c['0D'] != null).map(c => ({ t: c.t, v: c['0D'] }));
+  requestAnimationFrame(() => graficoCompleto(canvas, punti, Math.max(30, (v.fine - v.inizio) / 1000), { min: 0 }));
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+const nomeFile = (v, est) => 'viaggio-' + new Date(v.inizio).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.' + est;
+function csvViaggio(v) {
+  const colonne = [['0D', 'Velocità (km/h)'], ['0C', 'Giri (giri/min)'], ['05', 'Temperatura acqua (°C)'], ['5C', 'Temperatura olio (°C)'],
+    ['04', 'Carico (%)'], ['11', 'Farfalla (%)'], ['0B', 'Pressione collettore (kPa)'], ['10', 'Flusso aria (g/s)'], ['0F', 'Aria aspirata (°C)'],
+    ['2F', 'Livello carburante (%)'], ['lh', 'Consumo (L/h)'], ['batteria', 'Batteria (V)'], ['lat', 'Latitudine'], ['lon', 'Longitudine'], ['vgps', 'Velocità GPS (km/h)']]
+    .filter(([k]) => v.campioni.some(c => c[k] != null));
+  const righe = [['Data e ora', ...colonne.map(c => c[1])].join(';')];
+  for (const c of v.campioni) {
+    righe.push([new Date(c.t).toLocaleString('it-IT'), ...colonne.map(([k]) => (c[k] == null ? '' : String(c[k]).replace('.', ',')))].join(';'));
+  }
+  return '\ufeff' + righe.join('\r\n');
+}
+function gpxViaggio(v) {
+  const pt = v.campioni.filter(c => c.lat != null)
+    .map(c => '<trkpt lat="' + c.lat + '" lon="' + c.lon + '"><time>' + new Date(c.t).toISOString() + '</time></trkpt>').join('\n');
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Lettore OBD" xmlns="http://www.topografix.com/GPX/1/1">\n<trk><name>Viaggio ' +
+    new Date(v.inizio).toLocaleString('it-IT') + '</name><trkseg>\n' + pt + '\n</trkseg></trk>\n</gpx>\n';
+}
+function scarica(nome, contenuto, tipo) {
+  const blob = new Blob([contenuto], { type: tipo });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nome;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+/* ================= GPS ================= */
+let idGPS = null, ultimoPuntoGPS = null;
+function avviaGPS() {
+  if (!navigator.geolocation || idGPS != null) return;
+  idGPS = navigator.geolocation.watchPosition(p => {
+    const c = p.coords;
+    stato.gps = { lat: Math.round(c.latitude * 1e6) / 1e6, lon: Math.round(c.longitude * 1e6) / 1e6, v: c.speed != null ? c.speed * 3.6 : null, acc: c.accuracy, t: Date.now() };
+    if (c.accuracy < 50) {
+      if (ultimoPuntoGPS && viaggio) {
+        const d = distanzaKm(ultimoPuntoGPS, stato.gps);
+        if (d > 0.005 && d < 1) viaggio.kmGPS += d;
+      }
+      ultimoPuntoGPS = stato.gps;
+    }
+  }, e => registra('GPS: ' + testoErrore(e)), { enableHighAccuracy: true, maximumAge: 1000 });
+}
+function fermaGPS() { if (idGPS != null) navigator.geolocation.clearWatch(idGPS); idGPS = null; ultimoPuntoGPS = null; }
+function distanzaKm(a, b) {
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+}
+
+/* ================= Prestazioni ================= */
+const TEST = {
+  '0-50': { tipo: 'acc', da: 0, a: 50, nome: '0-50 km/h' },
+  '0-100': { tipo: 'acc', da: 0, a: 100, nome: '0-100 km/h' },
+  '60-100': { tipo: 'acc', da: 60, a: 100, nome: '60-100 km/h' },
+  '80-120': { tipo: 'acc', da: 80, a: 120, nome: '80-120 km/h' },
+  '0-400m': { tipo: 'dist', metri: 400, nome: '400 m da fermo' },
+  '100-0': { tipo: 'fren', da: 100, nome: 'Frenata 100-0 km/h' }
+};
+let prova = { fase: 'attesa' }, ultimaVel = null;
+let risultati = carica('obd-prestazioni', []);
+function ricominciaProva() { prova = { fase: 'attesa' }; disegnaPrestazioni(); }
+const incrocio = (t0, v0, t1, v1, soglia) => (v1 === v0 ? t1 : t0 + (soglia - v0) / (v1 - v0) * (t1 - t0));
+function aggiornaPrestazione(t, v) {
+  const prec = ultimaVel;
+  ultimaVel = { t, v };
+  const T = TEST[imp.test];
+  if (!T || !prec) return;
+  const dt = (t - prec.t) / 1000;
+  if (prova.fase === 'attesa') {
+    if ((T.tipo === 'acc' || T.tipo === 'dist') && (T.da || 0) === 0 ? v === 0 : T.tipo === 'acc' ? v < T.da - 3 : v >= T.da + 3) prova.fase = 'pronto';
+  } else if (prova.fase === 'pronto') {
+    if (T.tipo === 'acc' && v > T.da && prec.v <= T.da) {
+      prova = { fase: 'misura', inizio: T.da === 0 ? prec.t : incrocio(prec.t, prec.v, t, v, T.da) };
+    } else if (T.tipo === 'dist' && v > 0 && prec.v === 0) {
+      prova = { fase: 'misura', inizio: prec.t, metri: (v / 3.6) * dt / 2 };
+    } else if (T.tipo === 'fren' && v < T.da && prec.v >= T.da) {
+      const inizio = incrocio(prec.t, prec.v, t, v, T.da);
+      prova = { fase: 'misura', inizio, metri: (T.da + v) / 2 / 3.6 * (t - inizio) / 1000 };
+    } else if (T.tipo === 'acc' && T.da > 0 && v > T.da + 3) prova.fase = 'attesa';
+  } else if (prova.fase === 'misura') {
+    if (T.tipo === 'acc') {
+      if (v >= T.a) fineProva(incrocio(prec.t, prec.v, t, v, T.a) - prova.inizio, '');
+      else if (v < (T.da === 0 ? 1 : T.da - 5) || t - prova.inizio > 60000) prova.fase = T.da === 0 && v === 0 ? 'pronto' : 'attesa';
+    } else if (T.tipo === 'dist') {
+      const tratto = (prec.v + v) / 2 / 3.6 * dt;
+      if (prova.metri + tratto >= T.metri) {
+        const frazione = (T.metri - prova.metri) / tratto;
+        const vFine = prec.v + (v - prec.v) * frazione;
+        fineProva(prec.t + frazione * (t - prec.t) - prova.inizio, 'uscita a ' + formato(vFine, 0) + ' km/h');
+      } else prova.metri += tratto;
+      if (v === 0) prova.fase = 'pronto';
+    } else if (T.tipo === 'fren') {
+      prova.metri += (prec.v + v) / 2 / 3.6 * dt;
+      if (v === 0) fineProva(t - prova.inizio, 'spazio ' + formato(prova.metri, 1) + ' m');
+      else if (v > T.da + 3) prova.fase = 'attesa';
+    }
+  }
+}
+function fineProva(ms, extra) {
+  const r = { test: imp.test, secondi: Math.round(ms / 10) / 100, extra, data: Date.now(), demo: trasporto && trasporto.tipo === 'demo' };
+  risultati.unshift(r);
+  risultati = risultati.slice(0, 100);
+  try { localStorage.setItem('obd-prestazioni', JSON.stringify(risultati)); } catch (e) { /* niente */ }
+  prova = { fase: 'fatto', risultato: r };
+  aggiornaVistaPrestazione();
+  suona(880, 0.15); setTimeout(() => suona(1320, 0.25), 180);
+  disegnaRisultati();
+}
+function disegnaPrestazioni() {
+  const sel = $('selettoreTest');
+  if (!sel.children.length) {
+    for (const [k, T] of Object.entries(TEST)) {
+      const b = document.createElement('button'); b.textContent = T.nome; b.dataset.test = k;
+      b.addEventListener('click', () => { imp.test = k; salvaImp(); ricominciaProva(); });
+      sel.append(b);
+    }
+  }
+  sel.querySelectorAll('button').forEach(b => b.classList.toggle('attiva', b.dataset.test === imp.test));
+  disegnaRisultati();
+  aggiornaVistaPrestazione();
+}
+function aggiornaVistaPrestazione() {
+  const T = TEST[imp.test], v = stato.valori['0D'];
+  $('pVel').textContent = v == null ? '–' : formato(v, 0);
+  let tempo = 0, fase = '';
+  if (!stato.collegato) fase = "Collega l'adattatore";
+  else if (prova.fase === 'attesa') fase = T.tipo === 'fren' ? 'Raggiungi più di ' + T.da + ' km/h' : T.da ? 'Rallenta sotto ' + T.da + ' km/h' : 'Fermati del tutto';
+  else if (prova.fase === 'pronto') fase = T.tipo === 'fren' ? 'Pronto: frena fino a fermarti' : 'Pronto: parti quando vuoi';
+  else if (prova.fase === 'misura') {
+    tempo = (Date.now() - prova.inizio) / 1000;
+    fase = 'Misura in corso…' + (prova.metri != null ? ' ' + formato(prova.metri, 0) + ' m' : '');
+  } else if (prova.fase === 'fatto') {
+    tempo = prova.risultato.secondi;
+    fase = '✅ ' + T.nome + ' fatto' + (prova.risultato.extra ? ' — ' + prova.risultato.extra : '') + '. Premi Ricomincia per riprovare.';
+  }
+  $('pTempo').textContent = formato(tempo, 2) + ' s';
+  $('pFase').textContent = fase;
+}
+function disegnaRisultati() {
+  const tab = $('tabRisultati');
+  tab.textContent = '';
+  const migliori = {};
+  risultati.forEach(r => { if (!r.demo && (!migliori[r.test] || r.secondi < migliori[r.test].secondi)) migliori[r.test] = r; });
+  if (!risultati.length) { tab.innerHTML = '<tr><td class="vuoto">Nessuna prova ancora.</td></tr>'; return; }
+  risultati.slice(0, 30).forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td class="sx"></td><td></td>';
+    tr.firstChild.textContent = (TEST[r.test] ? TEST[r.test].nome : r.test) + ' — ' + new Date(r.data).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) +
+      (r.demo ? ' (prova)' : '') + (migliori[r.test] === r ? ' 🏆' : '');
+    tr.lastChild.textContent = formato(r.secondi, 2) + ' s' + (r.extra ? ' · ' + r.extra : '');
+    tab.append(tr);
+  });
+}
+
+/* ================= Allarmi ================= */
+const allarmiAttivi = new Set();
+const ultimoAllarme = {};
+let contestoAudio = null;
+function sbloccaAudio() {
+  try {
+    if (!contestoAudio) contestoAudio = new (window.AudioContext || window.webkitAudioContext)();
+    if (contestoAudio.state === 'suspended') contestoAudio.resume();
+  } catch (e) { /* audio non disponibile */ }
+}
+function suona(freq = 880, durataS = 0.25) {
+  if (!imp.suoni || !contestoAudio) return;
+  try {
+    const o = contestoAudio.createOscillator(), g = contestoAudio.createGain();
+    o.frequency.value = freq; o.type = 'square';
+    g.gain.setValueAtTime(0.15, contestoAudio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, contestoAudio.currentTime + durataS);
+    o.connect(g).connect(contestoAudio.destination);
+    o.start(); o.stop(contestoAudio.currentTime + durataS);
+  } catch (e) { /* niente */ }
+}
+function parla(testo) {
+  if (!imp.voce || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance(testo); u.lang = 'it-IT'; speechSynthesis.speak(u); } catch (e) { /* niente */ }
+}
+function controllaAllarmi() {
+  const s = imp.soglie, v = stato.valori;
+  const regole = [
+    ['05', s.acqua && v['05'] != null && v['05'] >= s.acqua, 'Temperatura acqua alta: ' + formato(v['05'] || 0) + ' gradi'],
+    ['5C', s.olio && v['5C'] != null && v['5C'] >= s.olio, 'Temperatura olio alta: ' + formato(v['5C'] || 0) + ' gradi'],
+    ['0C', s.giri && v['0C'] != null && v['0C'] >= s.giri, 'Giri motore oltre ' + s.giri],
+    ['batteria', s.batteria && stato.batteria != null && stato.batteria < s.batteria, 'Tensione batteria bassa: ' + formato(stato.batteria || 0, 1) + ' volt'],
+    ['0D', s.velocita && v['0D'] != null && v['0D'] > s.velocita, 'Velocità oltre ' + s.velocita + ' chilometri orari']
+  ];
+  for (const [id, attivo, testo] of regole) {
+    if (attivo) {
+      allarmiAttivi.add(id);
+      if (!ultimoAllarme[id] || Date.now() - ultimoAllarme[id] > 60000) {
+        ultimoAllarme[id] = Date.now();
+        registra('ALLARME: ' + testo);
+        const b = $('bannerAllarme');
+        b.textContent = '⚠️ ' + testo;
+        b.hidden = false;
+        clearTimeout(b._timer); b._timer = setTimeout(() => { b.hidden = true; }, 6000);
+        suona(1000, 0.3); setTimeout(() => suona(700, 0.3), 350);
+        parla('Attenzione. ' + testo);
+        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      }
+    } else allarmiAttivi.delete(id);
+  }
+}
+
+/* ================= HUD e schermo ================= */
+let hudAperto = false;
+function apriHUD(si) {
+  hudAperto = si;
+  $('hud').hidden = !si;
+  if (si) { attivaSchermo(true); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); } catch (e) { /* niente */ } }
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+function disegnaHUD() {
+  const v = stato.valori;
+  $('hudVel').textContent = v['0D'] != null ? formato(v['0D']) : '–';
+  $('hudGiri').textContent = v['0C'] != null ? formato(v['0C']) : '–';
+  $('hudAcqua').textContent = v['05'] != null ? formato(v['05']) : '–';
+  const ci = CALCOLATI.consumoIst.valore(), lh = litriOra();
+  $('hudConsumo').textContent = ci != null ? formato(ci, 1) : lh != null ? formato(lh, 1) : '–';
+  $('hudConsumoUnita').textContent = ci != null ? 'L/100' : 'L/h';
+}
+let bloccoSchermo = null, voglioSchermo = false;
+async function attivaSchermo(si) {
+  voglioSchermo = si;
+  try {
+    if (si && !bloccoSchermo && navigator.wakeLock) {
+      bloccoSchermo = await navigator.wakeLock.request('screen');
+      bloccoSchermo.addEventListener('release', () => { bloccoSchermo = null; aggiornaBtnSchermo(); });
+    } else if (!si && bloccoSchermo) { await bloccoSchermo.release(); bloccoSchermo = null; }
+  } catch (e) { registra('Schermo sempre acceso non disponibile: ' + testoErrore(e)); }
+  aggiornaBtnSchermo();
+}
+function aggiornaBtnSchermo() { $('btnSchermo').textContent = bloccoSchermo ? '☀️ Acceso' : '☀️'; }
+
+/* ================= Terminale ================= */
+let registroDaRidisegnare = false;
+function disegnaRegistro() {
+  const el = $('registro');
+  el.textContent = righeRegistro().slice(-600).join('\n');
+  el.scrollTop = el.scrollHeight;
+}
+suRegistro(() => { registroDaRidisegnare = true; });
+async function inviaComando(cmd) {
+  cmd = (cmd || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!cmd || !elm) return;
+  if (cmd === '04' && !confirm('Il comando 04 cancella gli errori. Continuare?')) return;
+  await elm.comando(cmd, 8000, true).catch(e => registra('Errore: ' + testoErrore(e)));
+}
+
+/* ================= Impostazioni ================= */
+function preparaImpostazioni() {
+  const prot = $('impProtocollo');
+  prot.innerHTML = Object.entries(NOMI_PROTOCOLLO).map(([k, v]) => '<option value="' + k + '">' + k + ' — ' + esc(v) + '</option>').join('');
+  const campi = [
+    ['impCarburante', 'carburante'], ['impCilindrata', 'cilindrata', Number], ['impCilindri', 'cilindri', Number],
+    ['impSerbatoio', 'serbatoio', Number], ['impPrezzo', 'prezzo', Number], ['impTaratura', 'taratura', Number],
+    ['impProtocollo', 'protocollo'], ['impBaud', 'baud', Number], ['impTema', 'tema']
+  ];
+  for (const [id, k, conv] of campi) {
+    const el = $(id);
+    el.value = String(imp[k]);
+    el.addEventListener('change', () => {
+      const v = conv ? conv(el.value) : el.value;
+      if (conv && isNaN(v)) return;
+      imp[k] = v; salvaImp();
+      if (k === 'tema') document.documentElement.classList.toggle('chiaro', v === 'chiaro');
+    });
+  }
+  const spunte = [['impSuoni', 'suoni'], ['impVoce', 'voce'], ['impVeloce', 'veloce'], ['impRiconnessione', 'riconnessione'], ['impGPS', 'gps'], ['impSchermo', 'schermo']];
+  for (const [id, k] of spunte) {
+    const el = $(id);
+    el.checked = !!imp[k];
+    el.addEventListener('change', () => {
+      imp[k] = el.checked; salvaImp();
+      if (k === 'gps') { if (el.checked && stato.collegato) avviaGPS(); if (!el.checked) fermaGPS(); }
+      if (k === 'voce' && el.checked) parla('Avvisi a voce attivi');
+      if (k === 'suoni' && el.checked) { sbloccaAudio(); suona(); }
+    });
+  }
+  const soglie = [['sogliaAcqua', 'acqua'], ['sogliaOlio', 'olio'], ['sogliaGiri', 'giri'], ['sogliaBatteria', 'batteria'], ['sogliaVelocita', 'velocita']];
+  for (const [id, k] of soglie) {
+    const el = $(id);
+    el.value = String(imp.soglie[k]);
+    el.addEventListener('change', () => { const v = Number(el.value); if (!isNaN(v)) { imp.soglie[k] = v; salvaImp(); } });
+  }
+  $('infoVersione').textContent = 'Lettore OBD versione ' + VERSIONE + '.';
+}
+
+/* ================= Disegno periodico ================= */
+function disegna() {
+  if (schedaAttiva === 'cruscotto') disegnaCruscotto();
+  else if (schedaAttiva === 'grafici') disegnaGrafici();
+  else if (schedaAttiva === 'dati') disegnaTabDati();
+  else if (schedaAttiva === 'prestazioni') aggiornaVistaPrestazione();
+  else if (schedaAttiva === 'viaggi') disegnaViaggio();
+  if (schedaAttiva === 'terminale' && registroDaRidisegnare) { registroDaRidisegnare = false; disegnaRegistro(); }
+  if (hudAperto) disegnaHUD();
+}
+setInterval(disegna, 250);
+
+/* ================= Avvio ================= */
+document.querySelectorAll('#schede button').forEach(b => b.addEventListener('click', () => mostraScheda(b.dataset.scheda)));
+$('btnConnetti').addEventListener('click', () => collega('bluetooth'));
+$('btnUSB').addEventListener('click', () => collega('usb'));
+$('btnDemo').addEventListener('click', () => collega('demo'));
+$('btnDisconnetti').addEventListener('click', () => { stato.manuale = true; chiudi('Non collegato'); });
+$('btnHUD').addEventListener('click', () => apriHUD(true));
+$('btnEsciHUD').addEventListener('click', () => apriHUD(false));
+$('btnSpecchio').addEventListener('click', () => $('hud').classList.toggle('specchio'));
+$('btnSchermo').addEventListener('click', () => attivaSchermo(!bloccoSchermo));
+$('btnPersonalizza').addEventListener('click', () => { const ed = $('editorCruscotto'); ed.hidden = !ed.hidden; if (!ed.hidden) disegnaEditor(); });
+$('finestraGrafico').addEventListener('change', e => { imp.finestra = Number(e.target.value); salvaImp(); disegnaGrafici(); });
+$('btnPausaGrafici').addEventListener('click', e => { graficiInPausa = !graficiInPausa; e.target.textContent = graficiInPausa ? '▶️ Riprendi' : '⏸ Pausa'; });
+$('btnLeggiErrori').addEventListener('click', leggiErrori);
+$('btnCondividiErrori').addEventListener('click', condividiErrori);
+$('btnCancellaErrori').addEventListener('click', cancellaErrori);
+$('btnInfoAuto').addEventListener('click', () => leggiInfoAuto(false));
+$('btnPrestazioneReset').addEventListener('click', ricominciaProva);
+$('btnCancellaRisultati').addEventListener('click', () => { if (confirm('Cancellare tutti i risultati delle prove?')) { risultati = []; localStorage.removeItem('obd-prestazioni'); disegnaRisultati(); } });
+$('btnNuovoViaggio').addEventListener('click', () => { chiudiViaggio(); nuovoViaggio(); disegnaViaggio(); });
+$('btnInvia').addEventListener('click', () => { inviaComando($('comando').value); $('comando').value = ''; });
+$('comando').addEventListener('keydown', e => { if (e.key === 'Enter') { inviaComando($('comando').value); $('comando').value = ''; } });
+document.querySelectorAll('[data-cmd]').forEach(b => b.addEventListener('click', () => inviaComando(b.dataset.cmd)));
+$('btnCopiaRegistro').addEventListener('click', () => navigator.clipboard.writeText(righeRegistro().join('\n')).then(() => alert('Registro copiato.'), () => scarica('registro-obd.txt', righeRegistro().join('\n'), 'text/plain')));
+$('btnScaricaRegistro').addEventListener('click', () => scarica('registro-obd.txt', righeRegistro().join('\n'), 'text/plain'));
+$('btnPulisciRegistro').addEventListener('click', () => { svuotaRegistro(); disegnaRegistro(); });
+$('btnEsportaTutto').addEventListener('click', async () => {
+  const lista = await elencoViaggi();
+  const completi = [];
+  for (const v of lista) completi.push(await leggiViaggio(v.id));
+  scarica('viaggi-obd.json', JSON.stringify({ versione: VERSIONE, viaggi: completi, prestazioni: risultati }), 'application/json');
+});
+$('btnAzzeraTutto').addEventListener('click', async () => {
+  if (!confirm('Cancellare tutti i viaggi, i risultati delle prove e le impostazioni?')) return;
+  for (const v of await elencoViaggi()) await eliminaViaggio(v.id);
+  localStorage.removeItem('obd-impostazioni'); localStorage.removeItem('obd-prestazioni');
+  location.reload();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') salvaViaggioCorrente();
+  else if (voglioSchermo && !bloccoSchermo) attivaSchermo(true);
+});
+window.addEventListener('pagehide', () => salvaViaggioCorrente());
+window.addEventListener('error', e => registra('Errore della pagina: ' + testoErrore(e.error || e.message)));
+window.addEventListener('unhandledrejection', e => registra('Errore non gestito: ' + testoErrore(e.reason)));
+
+registra('Lettore OBD ' + VERSIONE + ' — ' + navigator.userAgent + ' — Bluetooth ' + (navigator.bluetooth ? 'disponibile' : 'assente'));
+preparaImpostazioni();
+preparaCruscotto();
+aggiornaPulsanti();
+if (!navigator.bluetooth) {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const av = $('avvisoBrowser');
+  av.hidden = false;
+  av.textContent = ios
+    ? "Safari non può usare il Bluetooth. Installa dall'App Store l'app gratuita «Bluefy – Web BLE Browser» e apri questa pagina da lì. Puoi comunque provare con «Prova senza auto»."
+    : navigator.serial ? 'Questo browser non ha il Bluetooth, ma puoi usare un adattatore USB oppure «Prova senza auto».'
+      : 'Questo browser non supporta il Bluetooth. Usa Chrome o Edge (computer o Android), oppure Bluefy su iPhone. Puoi comunque provare con «Prova senza auto».';
+} else if (!window.isSecureContext) {
+  const av = $('avvisoBrowser');
+  av.hidden = false;
+  av.textContent = 'Il Bluetooth funziona solo se la pagina è aperta da un indirizzo https://.';
+}
+
+// Funzionamento offline e aggiornamenti.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const nuovo = reg.installing;
+      nuovo && nuovo.addEventListener('statechange', () => {
+        if (nuovo.state === 'installed' && navigator.serviceWorker.controller) $('avvisoAggiornamento').hidden = false;
+      });
+    });
+  }).catch(e => registra('Funzionamento offline non disponibile: ' + testoErrore(e)));
+  $('btnAggiorna').addEventListener('click', () => location.reload());
+}
+
+// Per le prove automatiche.
+window.__obd = { get trasporto() { return trasporto; }, stato, imp, storia, get viaggio() { return viaggio; }, CALCOLATI, litriOra, risultati: () => risultati, get prova() { return prova; } };

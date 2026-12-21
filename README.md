@@ -1,18 +1,26 @@
 # Lettore OBD
 
-Pagina web che legge i dati dell'auto da un adattatore **ELM327 Bluetooth LE** inserito nella presa OBD-II.
+App web che legge i dati dell'auto da un adattatore **ELM327** inserito nella presa OBD-II:
+Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o Edge) oppure USB (Chrome/Edge sul computer).
 
-- **Cruscotto**: giri, velocità, temperatura acqua, batteria, carico motore e gli altri dati standard che l'auto fornisce.
-- **Errori**: stato della spia motore, codici memorizzati e in osservazione con descrizione in italiano, numero di telaio, cancellazione dei codici.
-- **Viaggio**: durata, km stimati, massimi; esportazione CSV.
-- **Registro**: conversazione con l'adattatore, utile per capire i problemi.
-- **Prova senza auto**: dati simulati.
+## Funzioni
+- **Cruscotto personalizzabile**: oltre 80 grandezze standard più valori calcolati (consumo istantaneo e medio, pressione turbo, coppia e potenza se disponibili, autonomia, costo del viaggio), ognuna con mini grafico.
+- **Grafici** in tempo reale fino a 4 grandezze, finestra da 30 s a 10 min.
+- **Errori**: memorizzati, in osservazione e permanenti, con descrizione in italiano, fermo immagine, ricerca online, condivisione e cancellazione.
+- **Auto**: telaio (VIN) decodificato, test di autodiagnosi per la revisione, contatori (km dalla cancellazione codici, contachilometri), dati della centralina.
+- **Tutti i dati** che la centralina fornisce.
+- **Prestazioni**: 0-50, 0-100, 60-100, 80-120, 400 m, frenata 100-0.
+- **Viaggi** salvati nel telefono, con consumo, costo e CO₂, GPS facoltativo, esportazione CSV/GPX/JSON.
+- **Allarmi** (acqua, olio, giri, batteria, velocità) con suono e voce.
+- **HUD** da riflettere sul parabrezza, **Terminale** per i comandi diretti.
+- Lettura veloce (più PID per richiesta su CAN, con ripiego automatico), ricollegamento automatico, tema chiaro/scuro, funzionamento offline.
+- **Prova senza auto**: simulatore completo.
 
-## Come si usa
-- **iPhone/iPad**: Safari non supporta il Bluetooth: aprire la pagina con l'app gratuita **Bluefy – Web BLE Browser**.
-- **Computer o Android**: Chrome o Edge.
-- La pagina deve essere aperta da un indirizzo `https://` (GitHub Pages va bene).
+## Struttura
+`index.html`, `stile.css`, `sw.js` (offline) e i moduli in `js/`:
+`app.js` (interfaccia e logica), `elm.js` (dialogo ELM327 e servizi OBD), `pid.js` (tabella PID), `dtc.js` (codici errore),
+`vin.js` (telaio), `trasporti.js` (Bluetooth e USB), `demo.js` (simulatore), `archivio.js` (viaggi in IndexedDB), `grafico.js`, `registro.js`.
 
-Inserire l'adattatore, accendere il quadro, premere il pulsante dell'adattatore, poi «Collega adattatore».
+Nessuna libreria esterna e nessuna compilazione: si pubblica così com'è (GitHub Pages). La pagina va aperta da `https://`.
 
 Non usare il telefono mentre si guida.

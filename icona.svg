@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="110" fill="#0f1216"/>
+  <path d="M86 330a170 170 0 0 1 340 0" fill="none" stroke="#2a323c" stroke-width="34" stroke-linecap="round"/>
+  <path d="M86 330a170 170 0 0 1 250-150" fill="none" stroke="#3fa7ff" stroke-width="34" stroke-linecap="round"/>
+  <line x1="256" y1="330" x2="352" y2="214" stroke="#e8ecf1" stroke-width="22" stroke-linecap="round"/>
+  <circle cx="256" cy="330" r="30" fill="#e8ecf1"/>
+  <text x="256" y="440" font-family="Arial, Helvetica, sans-serif" font-size="76" font-weight="700" fill="#3fa7ff" text-anchor="middle">OBD</text>
+</svg>

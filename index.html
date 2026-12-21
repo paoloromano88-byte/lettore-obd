@@ -5,64 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f1216">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Legge i dati dell'auto da un adattatore OBD-II ELM327 Bluetooth LE o USB.">
 <title>Lettore OBD</title>
-<style>
-  :root {
-    --sfondo: #0f1216; --pannello: #181d23; --bordo: #262d36; --testo: #e8ecf1;
-    --tenue: #8b95a3; --accento: #3fa7ff; --ok: #3ccf7a; --attenzione: #f5b83d; --errore: #ff5a5a;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--sfondo); color: var(--testo);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  body { padding: env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 12px); max-width: 900px; margin: 0 auto; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0; flex-wrap: wrap; }
-  h1 { font-size: 20px; margin: 0; }
-  .stato { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--tenue); }
-  .pallino { width: 10px; height: 10px; border-radius: 50%; background: var(--tenue); }
-  .pallino.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  .pallino.lavoro { background: var(--attenzione); }
-  .pallino.errore { background: var(--errore); }
-  .pulsanti { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  button { font: inherit; font-size: 16px; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--bordo);
-    background: var(--pannello); color: var(--testo); cursor: pointer; }
-  button.primario { background: var(--accento); border-color: var(--accento); color: #fff; font-weight: 600; }
-  button.pericolo { border-color: var(--errore); color: var(--errore); }
-  button:disabled { opacity: .4; cursor: default; }
-  .avviso { background: #2a2210; border: 1px solid #5a4614; color: #f5d68a; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
-  .avviso.rosso { background: #2a1212; border-color: #5a1f1f; color: #ffb3b3; }
-  nav { display: flex; gap: 4px; background: var(--pannello); border: 1px solid var(--bordo); border-radius: 12px; padding: 4px; margin-bottom: 12px; }
-  nav button { flex: 1; border: 0; padding: 10px 4px; font-size: 15px; background: transparent; color: var(--tenue); }
-  nav button.attiva { background: var(--bordo); color: var(--testo); }
-  section { display: none; }
-  section.attiva { display: block; }
-  .griglia { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  @media (min-width: 700px) { .griglia { grid-template-columns: repeat(4, 1fr); } }
-  .riquadro { background: var(--pannello); border: 1px solid var(--bordo); border-radius: 14px; padding: 12px; min-height: 96px; }
-  .riquadro.grande { grid-column: 1 / -1; }
-  .etichetta { font-size: 13px; color: var(--tenue); }
-  .valore { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
-  .riquadro.grande .valore { font-size: 56px; }
-  .unita { font-size: 14px; color: var(--tenue); font-weight: 400; margin-left: 4px; }
-  .barra { height: 10px; background: var(--bordo); border-radius: 5px; margin-top: 10px; overflow: hidden; }
-  .barra > div { height: 100%; width: 0; background: var(--accento); transition: width .25s; }
-  .barra > div.alta { background: var(--errore); }
-  h2 { font-size: 16px; margin: 18px 0 8px; color: var(--tenue); font-weight: 600; }
-  .elenco { display: flex; flex-direction: column; gap: 8px; }
-  .codice { background: var(--pannello); border: 1px solid var(--bordo); border-radius: 12px; padding: 12px; }
-  .codice b { font-size: 20px; font-family: ui-monospace, Menlo, monospace; }
-  .codice .tipo { float: right; font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--bordo); color: var(--tenue); }
-  .codice .tipo.attesa { color: var(--attenzione); }
-  .codice p { margin: 6px 0 0; color: var(--tenue); font-size: 14px; }
-  .spia { display: flex; align-items: center; gap: 10px; font-size: 16px; }
-  .spia .icona { font-size: 26px; }
-  .tabella { width: 100%; border-collapse: collapse; font-size: 15px; }
-  .tabella td { padding: 8px 4px; border-bottom: 1px solid var(--bordo); }
-  .tabella td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-  pre#registro { background: #0a0c0f; border: 1px solid var(--bordo); border-radius: 10px; padding: 10px; font-size: 12px;
-    height: 55vh; overflow: auto; white-space: pre-wrap; word-break: break-all; color: #9fb3c8; margin: 0; }
-  .vuoto { color: var(--tenue); font-size: 14px; padding: 8px 0; }
-  footer { color: var(--tenue); font-size: 12px; text-align: center; margin-top: 20px; }
-</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icona-192.png">
+<link rel="stylesheet" href="stile.css">
+<script>
+  // Tema prima del disegno, per non vedere il lampo di colore sbagliato.
+  try { if ((JSON.parse(localStorage.getItem('obd-impostazioni') || '{}').tema) === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
+</script>
 </head>
 <body>
 
@@ -72,747 +25,224 @@
 </header>
 
 <div id="avvisoBrowser" class="avviso rosso" hidden></div>
+<div id="avvisoAggiornamento" class="avviso blu" hidden>È disponibile una versione nuova. <button class="piccolo" id="btnAggiorna">Aggiorna ora</button></div>
 
 <div class="pulsanti">
-  <button class="primario" id="btnConnetti">Collega adattatore</button>
+  <button class="primario" id="btnConnetti">Collega Bluetooth</button>
+  <button id="btnUSB" hidden>Collega USB</button>
   <button id="btnDemo">Prova senza auto</button>
   <button id="btnDisconnetti" disabled>Scollega</button>
-  <button id="btnSchermo" title="Tiene acceso lo schermo">☀️ Schermo sempre acceso</button>
+  <button id="btnHUD" title="Velocità grande da riflettere sul parabrezza">HUD</button>
+  <button id="btnSchermo" title="Tiene acceso lo schermo">☀️</button>
 </div>
 
-<div class="avviso">Non usare il telefono mentre guidi: fissalo al supporto prima di partire, oppure lascia guardare il passeggero.</div>
-
-<nav>
+<nav id="schede">
   <button data-scheda="cruscotto" class="attiva">Cruscotto</button>
+  <button data-scheda="grafici">Grafici</button>
   <button data-scheda="errori">Errori</button>
-  <button data-scheda="viaggio">Viaggio</button>
-  <button data-scheda="registro">Registro</button>
+  <button data-scheda="auto">Auto</button>
+  <button data-scheda="dati">Tutti i dati</button>
+  <button data-scheda="prestazioni">Prestazioni</button>
+  <button data-scheda="viaggi">Viaggi</button>
+  <button data-scheda="terminale">Terminale</button>
+  <button data-scheda="impostazioni">Impostazioni</button>
 </nav>
 
 <!-- CRUSCOTTO -->
-<section id="cruscotto" class="attiva">
-  <div class="griglia">
-    <div class="riquadro grande">
-      <div class="etichetta">Giri motore</div>
-      <div class="valore"><span id="v_0C">–</span><span class="unita">giri/min</span></div>
-      <div class="barra"><div id="barra_0C"></div></div>
-    </div>
-    <div class="riquadro">
-      <div class="etichetta">Velocità</div>
-      <div class="valore"><span id="v_0D">–</span><span class="unita">km/h</span></div>
-    </div>
-    <div class="riquadro">
-      <div class="etichetta">Temperatura acqua</div>
-      <div class="valore"><span id="v_05">–</span><span class="unita">°C</span></div>
-    </div>
-    <div class="riquadro">
-      <div class="etichetta">Batteria</div>
-      <div class="valore"><span id="v_batteria">–</span><span class="unita">V</span></div>
-    </div>
-    <div class="riquadro">
-      <div class="etichetta">Carico motore</div>
-      <div class="valore"><span id="v_04">–</span><span class="unita">%</span></div>
-    </div>
+<section class="scheda attiva" id="cruscotto">
+  <div class="avviso">Non usare il telefono mentre guidi: fissalo al supporto prima di partire, oppure lascia guardare il passeggero.</div>
+  <div class="griglia" id="griglia"></div>
+  <div class="pulsanti" style="margin-top:12px">
+    <button id="btnPersonalizza">✏️ Personalizza cruscotto</button>
   </div>
-  <h2>Altri dati</h2>
-  <table class="tabella" id="altriDati"><tr><td class="vuoto" colspan="2">Collega l'adattatore per vedere i dati che la tua auto mette a disposizione.</td></tr></table>
+  <div class="editor" id="editorCruscotto" hidden></div>
+  <p class="nota">Tocca un riquadro per vederne il grafico. Il consumo è stimato dai dati del motore: imposta il tipo di carburante e la cilindrata in Impostazioni.</p>
+</section>
+
+<!-- GRAFICI -->
+<section class="scheda" id="grafici">
+  <div class="pulsanti">
+    <select id="finestraGrafico">
+      <option value="30">Ultimi 30 secondi</option>
+      <option value="60">Ultimo minuto</option>
+      <option value="120">Ultimi 2 minuti</option>
+      <option value="300">Ultimi 5 minuti</option>
+      <option value="600">Ultimi 10 minuti</option>
+    </select>
+    <button id="btnPausaGrafici">⏸ Pausa</button>
+  </div>
+  <div id="pannelliGrafici"></div>
 </section>
 
 <!-- ERRORI -->
-<section id="errori">
-  <div class="riquadro">
+<section class="scheda" id="errori">
+  <div class="riquadro" style="min-height:0">
     <div class="spia"><span class="icona" id="iconaSpia">⚪</span><span id="testoSpia">Spia motore: sconosciuta</span></div>
-    <div class="etichetta" id="vin" style="margin-top:8px"></div>
   </div>
   <div class="pulsanti" style="margin-top:12px">
     <button class="primario" id="btnLeggiErrori" disabled>Leggi errori</button>
+    <button id="btnCondividiErrori" disabled>Condividi</button>
     <button class="pericolo" id="btnCancellaErrori" disabled>Cancella errori</button>
   </div>
   <div class="elenco" id="elencoErrori"><div class="vuoto">Premi «Leggi errori» con il quadro acceso.</div></div>
-  <p class="etichetta">Cancellare gli errori spegne la spia, ma se il guasto c'è ancora la spia si riaccende. Su alcune auto si azzerano anche i dati di autodiagnosi (i «readiness»), che servono per la revisione.</p>
+  <div id="fermoImmagine"></div>
+  <p class="nota"><b>Memorizzato</b>: guasto confermato, accende la spia. <b>In osservazione</b>: anomalia vista una volta, la centralina la sta verificando. <b>Permanente</b>: resta finché la centralina non verifica che il guasto è risolto, anche se cancelli gli errori.<br>
+  Cancellare gli errori spegne la spia, ma se il guasto c'è ancora si riaccende. Si azzerano anche i test di autodiagnosi: prima della revisione bisogna guidare qualche giorno.</p>
 </section>
 
-<!-- VIAGGIO -->
-<section id="viaggio">
-  <table class="tabella">
-    <tr><td>Durata</td><td id="t_durata">0:00</td></tr>
-    <tr><td>Distanza (stimata dalla velocità)</td><td id="t_km">0,0 km</td></tr>
-    <tr><td>Velocità media</td><td id="t_media">– km/h</td></tr>
-    <tr><td>Velocità massima</td><td id="t_vmax">– km/h</td></tr>
-    <tr><td>Giri massimi</td><td id="t_gmax">– giri/min</td></tr>
-    <tr><td>Temperatura acqua massima</td><td id="t_tmax">– °C</td></tr>
-    <tr><td>Letture salvate</td><td id="t_campioni">0</td></tr>
-  </table>
-  <div class="pulsanti" style="margin-top:12px">
-    <button id="btnCSV">Scarica il viaggio (CSV)</button>
-    <button id="btnAzzera">Azzera</button>
+<!-- AUTO -->
+<section class="scheda" id="auto">
+  <div class="pulsanti"><button class="primario" id="btnInfoAuto" disabled>Aggiorna informazioni</button></div>
+  <h2>Veicolo</h2>
+  <table class="tabella" id="tabVeicolo"><tr><td class="vuoto">Collega l'adattatore.</td></tr></table>
+  <h2>Test di autodiagnosi (prontezza)</h2>
+  <div id="riepilogoMonitor" class="nota"></div>
+  <div id="elencoMonitor"></div>
+  <h2>Contatori</h2>
+  <table class="tabella" id="tabContatori"></table>
+  <h2>Centralina motore</h2>
+  <table class="tabella" id="tabCentralina"></table>
+</section>
+
+<!-- TUTTI I DATI -->
+<section class="scheda" id="dati">
+  <p class="nota">Tutti i valori standard che la centralina della tua auto mette a disposizione, aggiornati a rotazione.</p>
+  <table class="tabella" id="tabDati"><tr><td class="vuoto">Collega l'adattatore.</td></tr></table>
+</section>
+
+<!-- PRESTAZIONI -->
+<section class="scheda" id="prestazioni">
+  <div class="avviso rosso">Solo in pista o in aree chiuse al traffico. Su strada rispetta il codice della strada.</div>
+  <div class="selettore" id="selettoreTest"></div>
+  <div class="riquadro prestazione-grande">
+    <div class="vel"><span id="pVel">–</span><span class="unita">km/h</span></div>
+    <div class="tempo" id="pTempo">0,00 s</div>
+    <div class="fase" id="pFase">Collega l'adattatore</div>
   </div>
-  <p class="etichetta">Il file CSV si apre con Excel, Numbers o Fogli Google. Il viaggio viene registrato da solo mentre l'adattatore è collegato.</p>
+  <div class="pulsanti" style="margin-top:12px; justify-content:center">
+    <button id="btnPrestazioneReset">Ricomincia</button>
+  </div>
+  <h2>Risultati</h2>
+  <table class="tabella" id="tabRisultati"></table>
+  <div class="pulsanti" style="margin-top:8px"><button class="piccolo" id="btnCancellaRisultati">Cancella risultati</button></div>
+  <p class="nota">La precisione dipende da quanto spesso l'auto invia la velocità (di solito 5–10 volte al secondo): i tempi sono indicativi, ±0,2 s. I tempi sono calcolati interpolando le letture.</p>
 </section>
 
-<!-- REGISTRO -->
-<section id="registro">
+<!-- VIAGGI -->
+<section class="scheda" id="viaggi">
+  <h2>Viaggio in corso</h2>
+  <table class="tabella" id="tabViaggio"></table>
+  <div class="pulsanti" style="margin-top:12px">
+    <button id="btnNuovoViaggio" disabled>Chiudi e inizia un nuovo viaggio</button>
+  </div>
+  <h2>Viaggi salvati</h2>
+  <div class="elenco" id="elencoViaggi"><div class="vuoto">Nessun viaggio salvato.</div></div>
+  <div id="dettaglioViaggio"></div>
+  <p class="nota">I viaggi restano salvati in questo telefono, in questo browser. Il consumo è una stima: per tararlo confrontalo con un pieno e regola la correzione in Impostazioni.</p>
+</section>
+
+<!-- TERMINALE -->
+<section class="scheda" id="terminale">
+  <div class="riga-comando">
+    <input type="text" id="comando" placeholder="Comando, es. ATRV o 010C" autocapitalize="characters" autocomplete="off" spellcheck="false">
+    <button class="primario" id="btnInvia" disabled>Invia</button>
+  </div>
+  <div class="pulsanti">
+    <button class="piccolo" data-cmd="ATI">Versione</button>
+    <button class="piccolo" data-cmd="ATRV">Tensione</button>
+    <button class="piccolo" data-cmd="ATDP">Protocollo</button>
+    <button class="piccolo" data-cmd="0100">PID 00</button>
+    <button class="piccolo" data-cmd="03">Errori</button>
+    <button class="piccolo" data-cmd="0902">Telaio</button>
+  </div>
+  <pre class="terminale" id="registro"></pre>
   <div class="pulsanti">
     <button id="btnCopiaRegistro">Copia registro</button>
+    <button id="btnScaricaRegistro">Scarica registro</button>
     <button id="btnPulisciRegistro">Pulisci</button>
   </div>
-  <pre id="registro-testo"></pre>
-  <p class="etichetta">Qui compare la conversazione con l'adattatore: serve se qualcosa non funziona.</p>
+  <label class="nota" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="registroLetture"> Mostra anche le letture continue del cruscotto</label>
+  <p class="nota">Qui c'è la conversazione con l'adattatore: se qualcosa non funziona, copiala e mandala a chi ti assiste. I comandi che iniziano con AT parlano con l'adattatore, gli altri con l'auto.</p>
 </section>
 
-<footer>Funziona con adattatori ELM327 Bluetooth LE. Su iPhone apri la pagina con l'app Bluefy.</footer>
+<!-- IMPOSTAZIONI -->
+<section class="scheda" id="impostazioni">
+  <h2>Auto</h2>
+  <div class="modulo">
+    <label for="impCarburante">Carburante</label>
+    <select id="impCarburante">
+      <option value="benzina">Benzina</option>
+      <option value="diesel">Diesel</option>
+      <option value="gpl">GPL</option>
+      <option value="metano">Metano</option>
+      <option value="etanolo">Etanolo E85</option>
+    </select>
+    <label for="impCilindrata">Cilindrata (litri, es. 1,4)</label><input type="number" id="impCilindrata" step="0.1" min="0.5" max="8">
+    <label for="impCilindri">Numero di cilindri</label><input type="number" id="impCilindri" step="1" min="1" max="12">
+    <label for="impSerbatoio">Capacità serbatoio (litri)</label><input type="number" id="impSerbatoio" step="1" min="5" max="200">
+    <label for="impPrezzo">Prezzo carburante (€/litro)</label><input type="number" id="impPrezzo" step="0.001" min="0" max="5">
+    <label for="impTaratura">Correzione consumo (%)</label><input type="number" id="impTaratura" step="1" min="-50" max="50">
+  </div>
+  <p class="nota">Se a fine pieno il consumo reale è più alto di quello mostrato, aumenta la correzione (es. +8 %).</p>
 
-<script>
-'use strict';
+  <h2>Allarmi</h2>
+  <div class="modulo">
+    <label for="sogliaAcqua">Temperatura acqua oltre (°C, 0 = spento)</label><input type="number" id="sogliaAcqua" min="0" max="150">
+    <label for="sogliaOlio">Temperatura olio oltre (°C, 0 = spento)</label><input type="number" id="sogliaOlio" min="0" max="180">
+    <label for="sogliaGiri">Giri motore oltre (0 = spento)</label><input type="number" id="sogliaGiri" min="0" max="12000" step="100">
+    <label for="sogliaBatteria">Batteria sotto (V, 0 = spento)</label><input type="number" id="sogliaBatteria" min="0" max="16" step="0.1">
+    <label for="sogliaVelocita">Velocità oltre (km/h, 0 = spento)</label><input type="number" id="sogliaVelocita" min="0" max="300" step="5">
+    <label for="impSuoni">Suono di allarme</label><input type="checkbox" id="impSuoni">
+    <label for="impVoce">Avviso a voce</label><input type="checkbox" id="impVoce">
+  </div>
 
-/* ---------- Registro ---------- */
-const righeRegistro = [];
-function registra(testo) {
-  const ora = new Date().toLocaleTimeString('it-IT');
-  righeRegistro.push(ora + '  ' + testo);
-  if (righeRegistro.length > 400) righeRegistro.shift();
-  const el = document.getElementById('registro-testo');
-  if (document.getElementById('registro').classList.contains('attiva')) {
-    el.textContent = righeRegistro.join('\n');
-    el.scrollTop = el.scrollHeight;
-  }
-}
+  <h2>Collegamento</h2>
+  <div class="modulo">
+    <label for="impProtocollo">Protocollo</label><select id="impProtocollo"></select>
+    <label for="impVeloce">Lettura veloce (più dati per richiesta, solo CAN)</label><input type="checkbox" id="impVeloce">
+    <label for="impRiconnessione">Ricollega da solo se il Bluetooth cade</label><input type="checkbox" id="impRiconnessione">
+    <label for="impBaud">Velocità adattatore USB (baud)</label>
+    <select id="impBaud"><option>9600</option><option>38400</option><option>115200</option><option>230400</option><option>500000</option></select>
+  </div>
 
-/* ---------- Trasporto Bluetooth LE ---------- */
-// Servizi usati dagli adattatori ELM327 BLE più diffusi (UUID completi: Bluefy non accetta le forme brevi).
-const breve = n => '0000' + n + '-0000-1000-8000-00805f9b34fb';
-const SERVIZI_BLE = [breve('fff0'), breve('ffe0'), breve('18f0'), 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+  <h2>Schermo e viaggi</h2>
+  <div class="modulo">
+    <label for="impTema">Tema</label><select id="impTema"><option value="scuro">Scuro</option><option value="chiaro">Chiaro</option></select>
+    <label for="impGPS">Registra la posizione GPS nei viaggi</label><input type="checkbox" id="impGPS">
+    <label for="impSchermo">Tieni acceso lo schermo quando collegato</label><input type="checkbox" id="impSchermo">
+  </div>
 
-// Testo leggibile di qualsiasi errore (alcuni browser non danno un oggetto Error).
-function testoErrore(e) {
-  if (e == null) return 'errore senza descrizione';
-  if (typeof e === 'string') return e;
-  const parti = [e.name, e.message, e.code].filter(x => x !== undefined && x !== null && x !== '');
-  if (parti.length) return parti.join(' — ');
-  let j = ''; try { j = JSON.stringify(e); } catch (x) {}
-  return j && j !== '{}' ? j : 'errore senza descrizione (' + Object.prototype.toString.call(e) + ')';
-}
+  <h2>Dati</h2>
+  <div class="pulsanti">
+    <button id="btnEsportaTutto">Esporta tutti i viaggi (JSON)</button>
+    <button class="pericolo" id="btnAzzeraTutto">Cancella viaggi e impostazioni</button>
+  </div>
+  <p class="nota" id="infoVersione"></p>
+</section>
 
-class TrasportoBLE {
-  async scegliDispositivo() {
-    registra('Passo 1: apro l\'elenco dei dispositivi Bluetooth');
-    const inizio = Date.now();
-    try {
-      return await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: SERVIZI_BLE });
-    } catch (e) {
-      registra('Elenco di tutti i dispositivi non riuscito: ' + testoErrore(e));
-      // Se l'errore arriva subito non è stato l'utente ad annullare: riprovo filtrando per servizio.
-      if ((e && e.name === 'NotFoundError') || Date.now() - inizio > 1500) throw e;
-      registra('Passo 1 bis: riprovo cercando solo gli adattatori OBD');
-      return await navigator.bluetooth.requestDevice({
-        filters: SERVIZI_BLE.map(s => ({ services: [s] })), optionalServices: SERVIZI_BLE
-      });
-    }
-  }
-  async connetti() {
-    this.passo = 'scelta del dispositivo';
-    this.dispositivo = await this.scegliDispositivo();
-    this.dispositivo.addEventListener('gattserverdisconnected', () => this.onDisconnesso && this.onDisconnesso());
-    registra('Passo 2: collegamento a «' + (this.dispositivo.name || 'senza nome') + '» (id ' + this.dispositivo.id + ')');
-    this.passo = 'collegamento Bluetooth';
-    const server = await this.dispositivo.gatt.connect();
-    registra('Passo 3: collegato, cerco i servizi');
-    this.passo = 'ricerca dei servizi';
-    let servizi = [];
-    try { servizi = await server.getPrimaryServices(); }
-    catch (e) { registra('Elenco completo dei servizi non disponibile: ' + testoErrore(e)); }
-    if (!servizi.length) {
-      for (const s of SERVIZI_BLE) {
-        try { servizi.push(await server.getPrimaryService(s)); }
-        catch (e) { registra('Servizio ' + s.slice(0, 8) + ' assente'); }
-      }
-    }
-    registra('Servizi trovati: ' + (servizi.map(s => s.uuid).join(', ') || 'nessuno'));
-    this.passo = 'ricerca del canale dati';
-    for (const s of servizi) {
-      let caratteristiche;
-      try { caratteristiche = await s.getCharacteristics(); }
-      catch (e) { registra('Caratteristiche di ' + s.uuid + ' non leggibili: ' + testoErrore(e)); continue; }
-      for (const c of caratteristiche) {
-        const pr = c.properties;
-        registra('  ' + c.uuid + ' [' + ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'].filter(k => pr[k]).join(' ') + ']');
-      }
-      const rx = caratteristiche.find(c => c.properties.notify || c.properties.indicate);
-      const tx = caratteristiche.find(c => c.properties.write || c.properties.writeWithoutResponse);
-      if (rx && tx) {
-        this.rx = rx; this.tx = tx;
-        registra('Uso il servizio ' + s.uuid + ' — ricezione ' + rx.uuid + ', invio ' + tx.uuid);
-        break;
-      }
-    }
-    if (!this.rx) throw new Error("Sull'adattatore non ho trovato il canale dei dati. Mandami il Registro.");
-    const decodificatore = new TextDecoder();
-    this.rx.addEventListener('characteristicvaluechanged', e => this.onDati(decodificatore.decode(e.target.value)));
-    this.passo = 'attivazione delle notifiche';
-    await this.rx.startNotifications();
-    registra('Passo 4: notifiche attive, parlo con l\'adattatore');
-    this.passo = '';
-    return this.dispositivo.name || 'Adattatore';
-  }
-  async invia(testo) {
-    const byte = new TextEncoder().encode(testo);
-    for (let i = 0; i < byte.length; i += 20) {
-      const pezzo = byte.slice(i, i + 20);
-      if (this.tx.properties.write) await this.tx.writeValue(pezzo);
-      else await this.tx.writeValueWithoutResponse(pezzo);
-    }
-  }
-  disconnetti() {
-    if (this.dispositivo && this.dispositivo.gatt.connected) this.dispositivo.gatt.disconnect();
-  }
-}
+<div id="bannerAllarme" hidden></div>
 
-/* ---------- Trasporto finto (prova senza auto) ---------- */
-class TrasportoDemo {
-  constructor() {
-    this.inizio = Date.now();
-    this.errori = { '03': ['0171', '0420'], '07': ['0301'] };
-    this.supportati = ['04','05','06','07','0B','0C','0D','0E','0F','10','11','1F','2F','33','42','46','5C'];
-  }
-  async connetti() { registra('Modalità prova: dati simulati'); return 'Simulatore'; }
-  disconnetti() { setTimeout(() => this.onDisconnesso && this.onDisconnesso(), 10); }
-  maschera(base) {
-    const b = [0, 0, 0, 0];
-    for (let n = 1; n <= 32; n++) {
-      const pid = (base + n).toString(16).toUpperCase().padStart(2, '0');
-      const prossimo = n === 32 && this.supportati.some(p => parseInt(p, 16) > base + 32);
-      if (this.supportati.includes(pid) || prossimo) b[(n - 1) >> 3] |= 0x80 >> ((n - 1) & 7);
-    }
-    return b.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
-  }
-  risposta(cmd) {
-    const t = (Date.now() - this.inizio) / 1000;
-    const onda = (periodo, min, max) => min + (max - min) * (0.5 + 0.5 * Math.sin(t * 2 * Math.PI / periodo));
-    const h = (v, n = 1) => { v = Math.max(0, Math.round(v)); let s = ''; for (let i = n - 1; i >= 0; i--) s += ((v >> (8 * i)) & 255).toString(16).toUpperCase().padStart(2, '0') + ' '; return s.trim(); };
-    if (cmd === 'ATZ') return 'ELM327 v1.5';
-    if (cmd === 'ATRV') return (13.6 + Math.random() * 0.6).toFixed(1) + 'V';
-    if (cmd === 'ATDPN') return 'A6';
-    if (cmd.startsWith('AT')) return 'OK';
-    if (cmd === '0100') return '41 00 ' + this.maschera(0);
-    if (cmd === '0120') return '41 20 ' + this.maschera(0x20);
-    if (cmd === '0140') return '41 40 ' + this.maschera(0x40);
-    if (cmd === '0160') return 'NO DATA';
-    if (cmd === '0101') { const n = this.errori['03'].length; return '41 01 ' + h(n ? 0x80 | n : 0) + ' 07 E5 00'; }
-    if (cmd === '03' || cmd === '07') {
-      const l = this.errori[cmd]; const r = cmd === '03' ? '43' : '47';
-      return r + ' ' + h(l.length) + (l.length ? ' ' + l.map(c => c.slice(0, 2) + ' ' + c.slice(2)).join(' ') : '');
-    }
-    if (cmd === '04') { this.errori = { '03': [], '07': [] }; return '44'; }
-    if (cmd === '0902') return '014\n0:49 02 01 57 56 57\n1:5A 5A 5A 31 4B 5A 41\n2:57 31 32 33 34 35 36';
-    const velocita = onda(40, 0, 95);
-    const giri = 800 + velocita * 28 + onda(7, 0, 600);
-    const valori = {
-      '0C': h(giri * 4, 2), '0D': h(velocita), '05': h(Math.min(90, 20 + t * 2) + 40),
-      '04': h(onda(9, 15, 70) * 2.55), '11': h(onda(9, 14, 60) * 2.55), '0F': h(28 + 40),
-      '0B': h(onda(9, 30, 160)), '10': h(onda(9, 3, 40) * 100, 2), '2F': h(62 * 2.55),
-      '5C': h(Math.min(95, 20 + t * 1.5) + 40), '46': h(14 + 40), '42': h(14100, 2),
-      '1F': h(t, 2), '0E': h((12 + 64) * 2), '06': h(128 + onda(5, -5, 5) * 1.28),
-      '07': h(128 + 3 * 1.28), '33': h(101)
-    };
-    const pid = cmd.slice(2);
-    if (cmd.startsWith('01') && valori[pid] !== undefined) return '41 ' + pid + ' ' + valori[pid];
-    return 'NO DATA';
-  }
-  async invia(testo) {
-    const cmd = testo.trim().toUpperCase();
-    setTimeout(() => this.onDati(this.risposta(cmd).replace(/\n/g, '\r') + '\r\r>'), 25);
-  }
-}
+<div id="hud" hidden>
+  <div class="contenuto" style="text-align:center">
+    <div class="velocita" id="hudVel">0</div>
+    <div class="unita-hud">km/h</div>
+    <div class="riga">
+      <div><span id="hudGiri">–</span><small>giri</small></div>
+      <div><span id="hudAcqua">–</span><small>°C</small></div>
+      <div><span id="hudConsumo">–</span><small id="hudConsumoUnita">L/100</small></div>
+    </div>
+  </div>
+  <div class="comandi">
+    <button id="btnSpecchio">Specchia</button>
+    <button id="btnEsciHUD">Esci</button>
+  </div>
+</div>
 
-/* ---------- Dialogo con l'ELM327 ---------- */
-class ELM {
-  constructor(trasporto) {
-    this.tr = trasporto; this.buffer = ''; this.inAttesa = null; this.coda = Promise.resolve();
-    trasporto.onDati = t => this.ricevi(t);
-  }
-  ricevi(testo) {
-    this.buffer += testo;
-    const fine = this.buffer.indexOf('>');
-    if (fine >= 0 && this.inAttesa) {
-      const risposta = this.buffer.slice(0, fine);
-      this.buffer = this.buffer.slice(fine + 1);
-      const f = this.inAttesa; this.inAttesa = null; f(risposta);
-    }
-  }
-  comando(cmd, attesaMs = 4000) {
-    const p = this.coda.then(() => new Promise((ok, ko) => {
-      this.buffer = '';
-      const timer = setTimeout(() => { this.inAttesa = null; ko(new Error('Nessuna risposta a ' + cmd)); }, attesaMs);
-      this.inAttesa = r => {
-        clearTimeout(timer);
-        const pulita = pulisciRisposta(r, cmd);
-        registra('→ ' + cmd + '   ← ' + pulita.replace(/\n/g, ' | '));
-        ok(pulita);
-      };
-      this.tr.invia(cmd + '\r').catch(e => { clearTimeout(timer); this.inAttesa = null; ko(e); });
-    }));
-    this.coda = p.catch(() => {});
-    return p;
-  }
-}
+<footer>
+  Adattatori ELM327 Bluetooth LE (su iPhone con l'app Bluefy) o USB (Chrome/Edge sul computer).<br>
+  I dati arrivano dalla centralina dell'auto e le stime (consumo, potenza, prestazioni) sono indicative.
+</footer>
 
-function pulisciRisposta(r, cmd) {
-  return r.split(/[\r\n]+/).map(x => x.trim())
-    .filter(x => x && x.replace(/\s/g, '') !== cmd && !/^SEARCHING/i.test(x) && !/^BUS INIT/i.test(x))
-    .join('\n');
-}
-function senzaDati(r) {
-  return !r || /NO DATA|UNABLE|ERROR|STOPPED|\?|CAN ERROR|BUS BUSY|NO RESPONSE/i.test(r);
-}
-function esadecimale(r) { return r.replace(/\s/g, '').toUpperCase(); }
-
-/* ---------- PID (dati del motore) ---------- */
-const PID = {
-  '0C': { nome: 'Giri motore', unita: 'giri/min', f: b => (b[0] * 256 + b[1]) / 4, dec: 0 },
-  '0D': { nome: 'Velocità', unita: 'km/h', f: b => b[0], dec: 0 },
-  '05': { nome: 'Temperatura acqua', unita: '°C', f: b => b[0] - 40, dec: 0 },
-  '04': { nome: 'Carico motore', unita: '%', f: b => b[0] * 100 / 255, dec: 0 },
-  '11': { nome: 'Posizione acceleratore', unita: '%', f: b => b[0] * 100 / 255, dec: 0 },
-  '0F': { nome: 'Temperatura aria aspirata', unita: '°C', f: b => b[0] - 40, dec: 0 },
-  '0B': { nome: 'Pressione collettore', unita: 'kPa', f: b => b[0], dec: 0 },
-  '10': { nome: 'Flusso aria (MAF)', unita: 'g/s', f: b => (b[0] * 256 + b[1]) / 100, dec: 1 },
-  '2F': { nome: 'Livello carburante', unita: '%', f: b => b[0] * 100 / 255, dec: 0 },
-  '5C': { nome: 'Temperatura olio', unita: '°C', f: b => b[0] - 40, dec: 0 },
-  '46': { nome: 'Temperatura esterna', unita: '°C', f: b => b[0] - 40, dec: 0 },
-  '42': { nome: 'Tensione centralina', unita: 'V', f: b => (b[0] * 256 + b[1]) / 1000, dec: 1 },
-  '1F': { nome: "Tempo dall'avviamento", unita: 's', f: b => b[0] * 256 + b[1], dec: 0 },
-  '0E': { nome: 'Anticipo accensione', unita: '°', f: b => b[0] / 2 - 64, dec: 1 },
-  '06': { nome: 'Correzione miscela breve (banco 1)', unita: '%', f: b => (b[0] - 128) * 100 / 128, dec: 1 },
-  '07': { nome: 'Correzione miscela lunga (banco 1)', unita: '%', f: b => (b[0] - 128) * 100 / 128, dec: 1 },
-  '33': { nome: 'Pressione atmosferica', unita: 'kPa', f: b => b[0], dec: 0 },
-  '5E': { nome: 'Consumo carburante', unita: 'L/h', f: b => (b[0] * 256 + b[1]) / 20, dec: 1 },
-  '23': { nome: 'Pressione carburante (rail)', unita: 'bar', f: b => (b[0] * 256 + b[1]) * 10 / 100, dec: 0 },
-  '0A': { nome: 'Pressione carburante', unita: 'kPa', f: b => b[0] * 3, dec: 0 }
-};
-const PRINCIPALI = ['0C', '0D', '05', '04'];
-
-async function leggiPID(elm, pid) {
-  const r = await elm.comando('01' + pid);
-  if (senzaDati(r)) return null;
-  const h = esadecimale(r);
-  const i = h.indexOf('41' + pid);
-  if (i < 0) return null;
-  const byte = [];
-  for (let j = i + 4; j + 2 <= h.length && byte.length < 4; j += 2) byte.push(parseInt(h.slice(j, j + 2), 16));
-  if (byte.some(isNaN) || !byte.length) return null;
-  return PID[pid].f(byte);
-}
-
-async function pidSupportati(elm) {
-  const supportati = new Set();
-  for (const base of [0x00, 0x20, 0x40]) {
-    const cmd = base.toString(16).toUpperCase().padStart(2, '0');
-    const r = await elm.comando('01' + cmd, 8000);
-    if (senzaDati(r)) break;
-    const h = esadecimale(r);
-    const i = h.indexOf('41' + cmd);
-    if (i < 0) break;
-    const maschera = parseInt(h.slice(i + 4, i + 12), 16);
-    if (isNaN(maschera)) break;
-    for (let n = 1; n <= 32; n++) {
-      if (maschera & (2 ** (32 - n))) supportati.add((base + n).toString(16).toUpperCase().padStart(2, '0'));
-    }
-    const prossimo = (base + 0x20).toString(16).toUpperCase().padStart(2, '0');
-    if (!supportati.has(prossimo)) break;
-  }
-  return supportati;
-}
-
-/* ---------- Codici errore ---------- */
-function decodificaDTC(h4) {
-  const n = parseInt(h4, 16);
-  return 'PCBU'[n >> 14] + ((n >> 12) & 3) + h4.slice(1).toUpperCase();
-}
-
-async function leggiDTC(elm, modo, can) {
-  const r = await elm.comando(modo, 8000);
-  if (senzaDati(r)) return [];
-  const intestazione = (parseInt(modo, 16) + 0x40).toString(16).toUpperCase();
-  let righe = r.split('\n').map(x => x.replace(/\s/g, '').toUpperCase()).filter(Boolean);
-  const codici = [];
-  if (can) {
-    righe = righe.filter(x => !/^[0-9A-F]{3}$/.test(x)).map(x => x.replace(/^[0-9A-F]:/, ''));
-    const blocchi = [];
-    for (const x of righe) {
-      if (x.startsWith(intestazione)) blocchi.push(x);
-      else if (blocchi.length) blocchi[blocchi.length - 1] += x;
-    }
-    for (const b of blocchi) {
-      const quanti = parseInt(b.slice(2, 4), 16) || 0;
-      const dati = b.slice(4);
-      for (let i = 0; i < quanti; i++) {
-        const c = dati.slice(i * 4, i * 4 + 4);
-        if (c.length === 4 && c !== '0000') codici.push(decodificaDTC(c));
-      }
-    }
-  } else {
-    for (const x of righe) {
-      if (!x.startsWith(intestazione)) continue;
-      const dati = x.slice(2);
-      for (let i = 0; i + 4 <= dati.length; i += 4) {
-        const c = dati.slice(i, i + 4);
-        if (c !== '0000') codici.push(decodificaDTC(c));
-      }
-    }
-  }
-  return [...new Set(codici)];
-}
-
-const DESCRIZIONI = {
-  P0087: 'Pressione carburante nel rail troppo bassa', P0088: 'Pressione carburante nel rail troppo alta',
-  P0093: 'Perdita di carburante rilevata (grande)', P0045: 'Attuatore del turbo: circuito guasto',
-  P0100: 'Sensore flusso aria (MAF): circuito guasto', P0101: 'Sensore flusso aria (MAF): valori fuori norma',
-  P0102: 'Sensore flusso aria (MAF): segnale basso', P0103: 'Sensore flusso aria (MAF): segnale alto',
-  P0105: 'Sensore pressione collettore (MAP): circuito guasto', P0110: 'Sensore temperatura aria aspirata: circuito guasto',
-  P0115: 'Sensore temperatura acqua: circuito guasto', P0117: 'Sensore temperatura acqua: segnale basso',
-  P0118: 'Sensore temperatura acqua: segnale alto', P0120: 'Sensore posizione farfalla/acceleratore: circuito guasto',
-  P0128: 'Termostato: il motore non raggiunge la temperatura (termostato aperto?)',
-  P0130: 'Sonda lambda (banco 1, sensore 1): circuito guasto', P0133: 'Sonda lambda (banco 1, sensore 1): risposta lenta',
-  P0135: 'Riscaldatore sonda lambda (banco 1, sensore 1) guasto', P0141: 'Riscaldatore sonda lambda (banco 1, sensore 2) guasto',
-  P0171: 'Miscela troppo magra (banco 1): possibile presa d\'aria o sensore MAF sporco', P0172: 'Miscela troppo ricca (banco 1)',
-  P0174: 'Miscela troppo magra (banco 2)', P0175: 'Miscela troppo ricca (banco 2)',
-  P0190: 'Sensore pressione carburante: circuito guasto', P0234: 'Turbo: sovralimentazione eccessiva',
-  P0299: 'Turbo: sovralimentazione insufficiente', P0300: 'Mancate accensioni su più cilindri / casuali',
-  P0325: 'Sensore di battito: circuito guasto', P0335: 'Sensore posizione albero motore (giri): circuito guasto',
-  P0340: 'Sensore asse a camme: circuito guasto', P0380: 'Candelette di preriscaldamento: circuito guasto',
-  P0400: 'Ricircolo gas di scarico (EGR): flusso anomalo', P0401: 'Ricircolo gas di scarico (EGR): flusso insufficiente',
-  P0403: 'Valvola EGR: circuito guasto', P0420: 'Catalizzatore (banco 1): efficienza sotto la soglia',
-  P0430: 'Catalizzatore (banco 2): efficienza sotto la soglia', P0440: 'Sistema vapori carburante (EVAP): guasto',
-  P0442: 'Sistema vapori carburante: piccola perdita (controlla il tappo del serbatoio)',
-  P0455: 'Sistema vapori carburante: grande perdita (controlla il tappo del serbatoio)',
-  P0456: 'Sistema vapori carburante: perdita molto piccola', P0480: 'Ventola di raffreddamento: circuito guasto',
-  P0500: 'Sensore velocità veicolo: guasto', P0505: 'Controllo del minimo: guasto',
-  P0562: 'Tensione dell\'impianto elettrico bassa', P0563: 'Tensione dell\'impianto elettrico alta',
-  P0600: 'Comunicazione interna della centralina: guasto', P0670: 'Centralina candelette: circuito guasto',
-  P0700: 'Guasto al cambio automatico (leggere la centralina del cambio)',
-  P2002: 'Filtro antiparticolato (DPF): efficienza sotto la soglia', P2463: 'Filtro antiparticolato (DPF): troppa fuliggine accumulata',
-  U0073: 'Rete CAN delle centraline: comunicazione interrotta', U0100: 'Comunicazione persa con la centralina motore',
-  U0121: 'Comunicazione persa con la centralina ABS', U0155: 'Comunicazione persa con il quadro strumenti'
-};
-for (let c = 1; c <= 8; c++) {
-  DESCRIZIONI['P030' + c] = 'Mancata accensione nel cilindro ' + c;
-  DESCRIZIONI['P020' + c] = 'Iniettore cilindro ' + c + ': circuito guasto';
-}
-const GRUPPI_P = {
-  P00: 'Aria, carburante ed emissioni', P01: 'Dosaggio aria e carburante', P02: 'Iniettori e dosaggio carburante',
-  P03: 'Accensione e mancate accensioni', P04: 'Controllo emissioni', P05: 'Velocità, minimo e ingressi',
-  P06: 'Centralina e uscite', P07: 'Cambio', P08: 'Cambio', P09: 'Cambio', P0A: 'Sistema ibrido',
-  P2: 'Motore (codice generico)', P3: 'Motore (codice generico)', P1: 'Codice specifico della casa (motore)'
-};
-function descriviDTC(codice) {
-  if (DESCRIZIONI[codice]) return DESCRIZIONI[codice];
-  const l = codice[0];
-  if (l === 'P') return 'Motore/cambio — ' + (GRUPPI_P[codice.slice(0, 3)] || GRUPPI_P[codice.slice(0, 2)] || 'codice generico');
-  if (l === 'C') return 'Telaio (freni, ABS, sterzo, sospensioni)' + (codice[1] === '1' ? ' — codice specifico della casa' : '');
-  if (l === 'B') return 'Carrozzeria (airbag, clima, luci, porte)' + (codice[1] === '1' ? ' — codice specifico della casa' : '');
-  return 'Rete di comunicazione tra le centraline' + (codice[1] === '1' ? ' — codice specifico della casa' : '');
-}
-
-/* ---------- Stato dell'app ---------- */
-let trasporto = null, elm = null, inLettura = false, supportati = new Set(), protocolloCAN = true;
-let viaggio = [], ultimoCampione = null, km = 0;
-let lettureFallite = 0;
-
-const $ = id => document.getElementById(id);
-function impostaStato(testo, tipo) {
-  $('testoStato').textContent = testo;
-  $('pallino').className = 'pallino' + (tipo ? ' ' + tipo : '');
-}
-function aggiornaPulsanti(collegato) {
-  $('btnConnetti').disabled = collegato || !navigator.bluetooth;
-  $('btnDemo').disabled = collegato;
-  $('btnDisconnetti').disabled = !collegato;
-  $('btnLeggiErrori').disabled = !collegato;
-  $('btnCancellaErrori').disabled = !collegato;
-}
-function formato(v, dec) { return v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec }); }
-const attendi = ms => new Promise(r => setTimeout(r, ms));
-
-async function collega(demo) {
-  trasporto = demo ? new TrasportoDemo() : new TrasportoBLE();
-  const t = trasporto;
-  trasporto.onDisconnesso = () => { if (trasporto) { registra('Il Bluetooth si è scollegato'); chiudi('Adattatore scollegato'); } };
-  try {
-    impostaStato('Collegamento…', 'lavoro');
-    const nome = await trasporto.connetti();
-    elm = new ELM(trasporto);
-    aggiornaPulsanti(true);
-    impostaStato('Inizializzo ' + nome + '…', 'lavoro');
-    await elm.comando('ATZ', 5000).catch(() => {});
-    await attendi(300);
-    for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT1', 'ATSP0']) await elm.comando(c).catch(() => {});
-    impostaStato('Cerco la centralina…', 'lavoro');
-    supportati = await pidSupportati(elm);
-    if (!supportati.size) throw new Error("L'auto non risponde. Il quadro è acceso? L'adattatore è inserito bene?");
-    const prot = await elm.comando('ATDPN').catch(() => '');
-    const p = parseInt(prot.replace(/^A/i, '').trim(), 16);
-    protocolloCAN = isNaN(p) || (p >= 6 && p <= 9);
-    registra('Protocollo ' + prot + (protocolloCAN ? ' (CAN)' : '') + ' — dati disponibili: ' + [...supportati].join(' '));
-    preparaAltriDati();
-    impostaStato('Collegato: ' + nome, 'ok');
-    leggiStatoSpia();
-    avviaLettura();
-  } catch (e) {
-    const passo = t && t.passo ? ' (durante: ' + t.passo + ')' : '';
-    registra('Errore' + passo + ': ' + testoErrore(e));
-    const annullato = e && e.name === 'NotFoundError' && /cancel|annull|chooser/i.test(e.message || '');
-    chiudi(annullato ? 'Non collegato' : 'Errore', annullato ? '' : 'errore');
-    if (!annullato) alert('Collegamento non riuscito' + passo + ':\n' + testoErrore(e) + '\n\nApri la scheda Registro e premi «Copia registro».');
-  }
-}
-
-function chiudi(testo, tipo) {
-  inLettura = false;
-  const t = trasporto; trasporto = null; elm = null;
-  if (t) try { t.disconnetti(); } catch (e) {}
-  aggiornaPulsanti(false);
-  impostaStato(testo || 'Non collegato', tipo || '');
-}
-
-function preparaAltriDati() {
-  const tab = $('altriDati');
-  tab.textContent = '';
-  const altri = Object.keys(PID).filter(p => !PRINCIPALI.includes(p) && supportati.has(p));
-  if (!altri.length) {
-    tab.innerHTML = '<tr><td class="vuoto" colspan="2">Questa auto non fornisce altri dati standard.</td></tr>';
-    return;
-  }
-  for (const p of altri) {
-    const tr = document.createElement('tr');
-    const a = document.createElement('td'); a.textContent = PID[p].nome;
-    const b = document.createElement('td'); b.id = 'v_' + p; b.textContent = '–';
-    tr.append(a, b); tab.append(tr);
-  }
-}
-
-async function avviaLettura() {
-  inLettura = true;
-  const altri = Object.keys(PID).filter(p => !PRINCIPALI.includes(p) && supportati.has(p));
-  let giro = 0;
-  while (inLettura && elm) {
-    const campione = { ora: new Date() };
-    try {
-      for (const p of PRINCIPALI) {
-        if (!supportati.has(p)) continue;
-        const v = await leggiPID(elm, p);
-        campione[p] = v;
-        mostraValore(p, v);
-      }
-      if (altri.length) {
-        const p = altri[giro % altri.length];
-        const v = await leggiPID(elm, p);
-        campione[p] = v;
-        mostraValore(p, v);
-      }
-      if (giro % 5 === 0) {
-        const r = await elm.comando('ATRV');
-        const v = parseFloat(r.replace(',', '.'));
-        if (!isNaN(v)) { $('v_batteria').textContent = formato(v, 1); campione.batteria = v; }
-      }
-      lettureFallite = 0;
-      if (trasporto) impostaStato($('testoStato').textContent.replace(/ — .*/, ''), 'ok');
-    } catch (e) {
-      lettureFallite++;
-      registra('Lettura non riuscita: ' + testoErrore(e));
-      if (lettureFallite >= 3) impostaStato('L\'auto non risponde…', 'lavoro');
-      await attendi(500);
-    }
-    salvaCampione(campione);
-    giro++;
-    await attendi(80);
-  }
-}
-
-function mostraValore(pid, v) {
-  const el = $('v_' + pid);
-  if (!el) return;
-  if (v === null || v === undefined) { el.textContent = '–'; return; }
-  el.textContent = formato(v, PID[pid].dec) + (PRINCIPALI.includes(pid) ? '' : ' ' + PID[pid].unita);
-  if (pid === '0C') {
-    const barra = $('barra_0C');
-    barra.style.width = Math.min(100, v / 70) + '%';
-    barra.classList.toggle('alta', v > 5000);
-  }
-  if (pid === '05') el.style.color = v >= 110 ? 'var(--errore)' : v < 60 ? 'var(--accento)' : '';
-}
-
-/* ---------- Viaggio ---------- */
-function salvaCampione(c) {
-  if (c['0D'] === undefined && c['0C'] === undefined) return;
-  if (ultimoCampione && c['0D'] != null) {
-    const ore = (c.ora - ultimoCampione.ora) / 3600000;
-    if (ore > 0 && ore < 0.01) km += c['0D'] * ore;
-  }
-  ultimoCampione = c;
-  viaggio.push(c);
-  if (viaggio.length > 50000) viaggio.shift();
-  aggiornaViaggio();
-}
-function aggiornaViaggio() {
-  if (!viaggio.length) {
-    ['t_durata', 't_km', 't_media', 't_vmax', 't_gmax', 't_tmax'].forEach(id => $(id).textContent = '–');
-    $('t_campioni').textContent = '0';
-    return;
-  }
-  const sec = (viaggio[viaggio.length - 1].ora - viaggio[0].ora) / 1000;
-  $('t_durata').textContent = Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0');
-  $('t_km').textContent = formato(km, 1) + ' km';
-  $('t_media').textContent = sec > 0 ? formato(km / (sec / 3600), 0) + ' km/h' : '–';
-  const max = k => { const v = viaggio.map(c => c[k]).filter(x => x != null); return v.length ? Math.max(...v.slice(-5000)) : null; };
-  const vm = max('0D'), gm = max('0C'), tm = max('05');
-  $('t_vmax').textContent = vm != null ? formato(vm, 0) + ' km/h' : '–';
-  $('t_gmax').textContent = gm != null ? formato(gm, 0) + ' giri/min' : '–';
-  $('t_tmax').textContent = tm != null ? formato(tm, 0) + ' °C' : '–';
-  $('t_campioni').textContent = viaggio.length.toLocaleString('it-IT');
-}
-function scaricaCSV() {
-  if (!viaggio.length) { alert('Non ci sono ancora dati del viaggio.'); return; }
-  const colonne = ['batteria', ...Object.keys(PID)].filter(k => viaggio.some(c => c[k] != null));
-  const nomi = colonne.map(k => k === 'batteria' ? 'Batteria (V)' : PID[k].nome + ' (' + PID[k].unita + ')');
-  const righe = [['Data e ora', ...nomi].join(';')];
-  for (const c of viaggio) {
-    righe.push([c.ora.toLocaleString('it-IT'), ...colonne.map(k => c[k] == null ? '' : String(Math.round(c[k] * 100) / 100).replace('.', ','))].join(';'));
-  }
-  const blob = new Blob(['\ufeff' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'viaggio-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv';
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
-
-/* ---------- Errori ---------- */
-async function leggiStatoSpia() {
-  if (!elm) return;
-  try {
-    const r = await elm.comando('0101');
-    const h = esadecimale(r); const i = h.indexOf('4101');
-    if (i < 0) return;
-    const a = parseInt(h.slice(i + 4, i + 6), 16);
-    const accesa = (a & 0x80) !== 0, quanti = a & 0x7f;
-    $('iconaSpia').textContent = accesa ? '🟠' : '🟢';
-    $('testoSpia').textContent = 'Spia motore ' + (accesa ? 'ACCESA' : 'spenta') + ' — errori memorizzati: ' + quanti;
-  } catch (e) {}
-}
-
-async function leggiErrori() {
-  if (!elm) return;
-  const btn = $('btnLeggiErrori');
-  btn.disabled = true; btn.textContent = 'Lettura…';
-  const sospesa = inLettura; inLettura = false;
-  await attendi(300);
-  try {
-    await leggiStatoSpia();
-    const memorizzati = await leggiDTC(elm, '03', protocolloCAN);
-    const inAttesa = (await leggiDTC(elm, '07', protocolloCAN).catch(() => [])).filter(c => !memorizzati.includes(c));
-    const elenco = $('elencoErrori');
-    elenco.textContent = '';
-    if (!memorizzati.length && !inAttesa.length) {
-      elenco.innerHTML = '<div class="codice"><b>Nessun errore</b><p>La centralina motore non ha codici di errore memorizzati.</p></div>';
-    }
-    const aggiungi = (codice, attesa) => {
-      const d = document.createElement('div'); d.className = 'codice';
-      const tipo = document.createElement('span'); tipo.className = 'tipo' + (attesa ? ' attesa' : '');
-      tipo.textContent = attesa ? 'in osservazione' : 'memorizzato';
-      const b = document.createElement('b'); b.textContent = codice;
-      const p = document.createElement('p'); p.textContent = descriviDTC(codice);
-      d.append(tipo, b, p); elenco.append(d);
-    };
-    memorizzati.forEach(c => aggiungi(c, false));
-    inAttesa.forEach(c => aggiungi(c, true));
-    if (!$('vin').textContent) {
-      const vin = await leggiVIN().catch(() => '');
-      if (vin) $('vin').textContent = 'Numero di telaio (VIN): ' + vin;
-    }
-  } catch (e) {
-    alert('Lettura degli errori non riuscita: ' + testoErrore(e));
-  } finally {
-    btn.disabled = !elm; btn.textContent = 'Leggi errori';
-    if (sospesa && elm) avviaLettura();
-  }
-}
-
-async function leggiVIN() {
-  const r = await elm.comando('0902', 8000);
-  if (senzaDati(r)) return '';
-  const h = r.split('\n').map(x => x.replace(/\s/g, '').toUpperCase())
-    .filter(x => !/^[0-9A-F]{3}$/.test(x)).map(x => x.replace(/^[0-9A-F]:/, '')).join('')
-    .replace(/4902[0-9A-F]{2}/g, '');
-  let testo = '';
-  for (let i = 0; i + 2 <= h.length; i += 2) testo += String.fromCharCode(parseInt(h.slice(i, i + 2), 16));
-  testo = testo.replace(/[^A-HJ-NPR-Z0-9]/g, '');
-  return testo.length >= 17 ? testo.slice(-17) : '';
-}
-
-async function cancellaErrori() {
-  if (!elm) return;
-  if (!confirm('Cancellare i codici di errore e spegnere la spia motore?\n\nFallo solo a motore SPENTO e quadro acceso, e solo dopo aver annotato i codici.')) return;
-  const sospesa = inLettura; inLettura = false;
-  await attendi(300);
-  try {
-    const r = await elm.comando('04', 10000);
-    if (senzaDati(r) || !esadecimale(r).includes('44')) throw new Error('La centralina ha rifiutato la richiesta (motore acceso?)');
-    alert('Errori cancellati.');
-    $('elencoErrori').innerHTML = '<div class="vuoto">Errori cancellati. Premi «Leggi errori» per controllare.</div>';
-    await leggiStatoSpia();
-  } catch (e) {
-    alert('Cancellazione non riuscita: ' + testoErrore(e));
-  } finally {
-    if (sospesa && elm) avviaLettura();
-  }
-}
-
-/* ---------- Schermo sempre acceso ---------- */
-let bloccoSchermo = null;
-async function schermoAcceso() {
-  try {
-    if (bloccoSchermo) { await bloccoSchermo.release(); bloccoSchermo = null; $('btnSchermo').textContent = '☀️ Schermo sempre acceso'; return; }
-    bloccoSchermo = await navigator.wakeLock.request('screen');
-    bloccoSchermo.addEventListener('release', () => { bloccoSchermo = null; $('btnSchermo').textContent = '☀️ Schermo sempre acceso'; });
-    $('btnSchermo').textContent = '☀️ Schermo acceso: sì';
-  } catch (e) {
-    alert('Questo browser non può tenere acceso lo schermo. Su iPhone: Impostazioni → Schermo e luminosità → Blocco automatico → Mai.');
-  }
-}
-
-/* ---------- Avvio ---------- */
-window.addEventListener('error', e => registra('Errore della pagina: ' + testoErrore(e.error || e.message)));
-window.addEventListener('unhandledrejection', e => registra('Errore non gestito: ' + testoErrore(e.reason)));
-registra('Browser: ' + navigator.userAgent + ' — Bluetooth ' + (navigator.bluetooth ? 'disponibile' : 'assente'));
-document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('attiva', x === b));
-  document.querySelectorAll('section').forEach(s => s.classList.toggle('attiva', s.id === b.dataset.scheda));
-  if (b.dataset.scheda === 'registro') registra('— registro aperto —');
-}));
-$('btnConnetti').addEventListener('click', () => collega(false));
-$('btnDemo').addEventListener('click', () => collega(true));
-$('btnDisconnetti').addEventListener('click', () => chiudi('Non collegato'));
-$('btnLeggiErrori').addEventListener('click', leggiErrori);
-$('btnCancellaErrori').addEventListener('click', cancellaErrori);
-$('btnSchermo').addEventListener('click', schermoAcceso);
-$('btnCSV').addEventListener('click', scaricaCSV);
-$('btnAzzera').addEventListener('click', () => { if (confirm('Azzerare i dati del viaggio?')) { viaggio = []; ultimoCampione = null; km = 0; aggiornaViaggio(); } });
-$('btnCopiaRegistro').addEventListener('click', () => navigator.clipboard.writeText(righeRegistro.join('\n')).then(() => alert('Registro copiato.'), () => alert('Copia non riuscita.')));
-$('btnPulisciRegistro').addEventListener('click', () => { righeRegistro.length = 0; $('registro-testo').textContent = ''; });
-
-if (!navigator.bluetooth) {
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  const av = $('avvisoBrowser');
-  av.hidden = false;
-  av.textContent = ios
-    ? "Safari non può usare il Bluetooth. Installa dall'App Store l'app gratuita «Bluefy – Web BLE Browser» e apri questa pagina da lì. Puoi comunque provare la pagina con «Prova senza auto»."
-    : 'Questo browser non supporta il Bluetooth. Usa Chrome o Edge (computer o Android). Puoi comunque provare la pagina con «Prova senza auto».';
-  $('btnConnetti').disabled = true;
-} else if (!window.isSecureContext) {
-  const av = $('avvisoBrowser');
-  av.hidden = false;
-  av.textContent = 'Il Bluetooth funziona solo se la pagina è aperta da un indirizzo https://.';
-}
-</script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,76 @@
+// Grafici leggeri su canvas: linea con assi, e mini grafico per i riquadri.
+
+function prepara(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return null;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+const colore = nome => getComputedStyle(document.documentElement).getPropertyValue(nome).trim() || '#888';
+
+function estremi(punti) {
+  let min = Infinity, max = -Infinity;
+  for (const p of punti) { if (p.v < min) min = p.v; if (p.v > max) max = p.v; }
+  if (min === max) { min -= 1; max += 1; }
+  const m = (max - min) * 0.08;
+  return [min - m, max + m];
+}
+
+export function miniGrafico(canvas, punti, finestraS = 60) {
+  const c = prepara(canvas);
+  if (!c || punti.length < 2) return;
+  const { ctx, w, h } = c;
+  const ora = punti[punti.length - 1].t;
+  const visibili = punti.filter(p => p.t >= ora - finestraS * 1000);
+  if (visibili.length < 2) return;
+  const [min, max] = estremi(visibili);
+  ctx.strokeStyle = colore('--accento');
+  ctx.globalAlpha = 0.8;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  visibili.forEach((p, i) => {
+    const x = w - (ora - p.t) / (finestraS * 1000) * w;
+    const y = h - (p.v - min) / (max - min) * h;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.stroke();
+}
+
+export function graficoCompleto(canvas, punti, finestraS, opzioni = {}) {
+  const c = prepara(canvas);
+  if (!c) return;
+  const { ctx, w, h } = c;
+  const sx = 44, dx = 8, su = 8, giu = 20;
+  const testo = colore('--tenue'), griglia = colore('--bordo');
+  ctx.font = '11px -apple-system, sans-serif';
+  ctx.fillStyle = testo;
+  if (punti.length < 2) { ctx.fillText('In attesa di dati…', sx, h / 2); return; }
+  const ora = punti[punti.length - 1].t;
+  const visibili = punti.filter(p => p.t >= ora - finestraS * 1000);
+  let [min, max] = estremi(visibili.length > 1 ? visibili : punti);
+  if (opzioni.min !== undefined) min = Math.min(min, opzioni.min);
+  const X = t => sx + (1 - (ora - t) / (finestraS * 1000)) * (w - sx - dx);
+  const Y = v => su + (1 - (v - min) / (max - min)) * (h - su - giu);
+  ctx.strokeStyle = griglia; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = min + (max - min) * i / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(w - dx, y); ctx.stroke();
+    ctx.fillText(Math.abs(max - min) < 10 ? v.toFixed(1) : Math.round(v), 2, y + 4);
+  }
+  for (let s = 0; s <= finestraS; s += finestraS / 4) {
+    ctx.fillText('-' + Math.round(s) + 's', X(ora - s * 1000) - 12, h - 4);
+  }
+  ctx.save();
+  ctx.beginPath(); ctx.rect(sx, 0, w - sx - dx, h); ctx.clip();
+  ctx.strokeStyle = opzioni.colore || colore('--accento'); ctx.lineWidth = 2;
+  ctx.beginPath();
+  visibili.forEach((p, i) => (i ? ctx.lineTo(X(p.t), Y(p.v)) : ctx.moveTo(X(p.t), Y(p.v))));
+  ctx.stroke();
+  ctx.restore();
+}
