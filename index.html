@@ -144,6 +144,8 @@
   </div>
   <div class="elenco" id="elencoErrori"><div class="vuoto">Premi «Leggi errori» con il quadro acceso.</div></div>
   <div id="fermoImmagine"></div>
+  <h2>Storico delle diagnosi</h2>
+  <div class="elenco" id="storicoDiagnosi"><div class="vuoto">Ogni lettura degli errori resta salvata qui: se compare un errore nuovo te lo segnalo.</div></div>
   <p class="nota"><b>Memorizzato</b>: guasto confermato, accende la spia. <b>In osservazione</b>: anomalia vista una volta, la centralina la sta verificando. <b>Permanente</b>: resta finché la centralina non verifica che il guasto è risolto, anche se cancelli gli errori.<br>
   Cancellare gli errori spegne la spia, ma se il guasto c'è ancora si riaccende. Si azzerano anche i test di autodiagnosi: prima della revisione bisogna guidare qualche giorno.</p>
   <h2>Tutte le centraline (anche Mercedes)</h2>
@@ -159,6 +161,12 @@
 <!-- AUTO -->
 <section class="scheda" id="auto">
   <div class="pulsanti"><button class="primario" id="btnInfoAuto" disabled>Aggiorna informazioni</button></div>
+  <h2>Pronta per la revisione?</h2>
+  <div class="riquadro" style="min-height:0">
+    <p style="margin:0 0 8px">Controlla spia, errori, test di autodiagnosi e batteria, come fa l'officina della revisione con la presa OBD. Motore spento e quadro acceso.</p>
+    <div class="pulsanti" style="margin:0"><button class="primario" id="btnRevisione" disabled>✔️ Controlla adesso</button></div>
+    <div id="esitoRevisione"></div>
+  </div>
   <h2>Salute di motore e batteria</h2>
   <div class="elenco" id="elencoSalute"><div class="vuoto">Collega l'adattatore: i controlli partono da soli.</div></div>
   <h2>Test della batteria all'avviamento</h2>
@@ -167,6 +175,12 @@
     <div class="pulsanti" style="margin:0"><button class="primario" id="btnTestBatteria" disabled>Avvia test</button></div>
     <div id="esitoBatteria" class="nota"></div>
     <canvas id="graficoBatteria" style="width:100%;height:130px;display:none;margin-top:8px"></canvas>
+  </div>
+  <h2>Andamento della batteria</h2>
+  <div class="riquadro" style="min-height:0">
+    <div id="testoTrendBatteria" class="nota" style="margin-top:0"></div>
+    <canvas id="graficoTrendBatteria" style="width:100%;height:150px;margin-top:8px"></canvas>
+    <p class="nota">Ogni volta che colleghi l'adattatore a <b>motore spento</b> salvo la tensione della batteria (al massimo una misura ogni 6 ore). Linee tratteggiate: 12,4 V buona, 12,0 V scarica.</p>
   </div>
   <h2>Veicolo</h2>
   <table class="tabella" id="tabVeicolo"><tr><td class="vuoto">Collega l'adattatore.</td></tr></table>
@@ -280,9 +294,10 @@
     <select id="manModello" style="flex:1;min-width:0"></select>
     <button class="primario" id="btnManAggiungi">Aggiungi</button>
   </div>
+  <div class="pulsanti" style="margin-top:8px"><button id="btnCalendario">📅 Aggiungi le scadenze al Calendario</button></div>
   <p class="nota">Ogni voce può scadere a una data, a un chilometraggio o al primo dei due. Quando fai l'intervento premi «✓ Fatto»: la prossima scadenza si calcola da sola e l'intervento resta nello storico, con il costo.<br>
   Se l'auto fornisce il contachilometri, i km si aggiornano da soli quando colleghi l'adattatore; altrimenti scrivili tu: poi si aggiungono i km dei viaggi registrati.<br>
-  L'avviso delle scadenze compare in alto quando apri l'app (senza server non possono arrivare notifiche ad app chiusa).</p>
+  L'avviso delle scadenze compare in alto quando apri l'app. Per avere il promemoria anche ad app chiusa premi «Aggiungi le scadenze al Calendario»: il Calendario dell'iPhone ti avvisa una settimana prima e il giorno stesso (solo le voci con una data; quelle solo a km restano qui).</p>
 </section>
 
 <!-- TERMINALE -->

@@ -194,3 +194,11 @@ ul.dtc-centralina li { margin: 4px 0; }
 ul.dtc-centralina li b { font-family: ui-monospace, Menlo, monospace; }
 ul.dtc-centralina li.attivo b { color: var(--errore); }
 .centralina > b { font-family: inherit; }
+
+/* Revisione, storico diagnosi */
+.verdetto { font-size: 1.15em; font-weight: 700; margin: 12px 0 6px; }
+.verdetto.pronta { color: var(--ok); } .verdetto.quasi { color: var(--attenzione); } .verdetto.non-pronta { color: var(--errore); }
+.codice.confronto { border-color: var(--ok); }
+.codice.confronto.nuovo { border-color: var(--errore); }
+.codice.confronto > b, .codice.diagnosi > b { font-family: inherit; }
+.codice.diagnosi p { margin: 4px 0 0; }

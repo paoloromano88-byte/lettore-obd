@@ -114,3 +114,42 @@ export function graficoBarre(canvas, etichette, serie, opzioni = {}) {
   }
 }
 export const coloreTema = colore;
+
+// Andamento nel tempo (giorni/settimane): punti { t, v }, date sull'asse e linee di soglia facoltative.
+export function graficoTempo(canvas, punti, opzioni = {}) {
+  const c = prepara(canvas);
+  if (!c) return;
+  const { ctx, w, h } = c;
+  const sx = 40, dx = 8, su = 8, giu = 20;
+  const testo = colore('--tenue'), griglia = colore('--bordo');
+  ctx.font = '11px -apple-system, sans-serif';
+  ctx.fillStyle = testo;
+  if (!punti.length) { ctx.fillText('Nessuna misura ancora.', sx, h / 2); return; }
+  const valori = punti.map(p => p.v).concat((opzioni.soglie || []).map(s => s.v));
+  let min = Math.min(...valori), max = Math.max(...valori);
+  if (max - min < 0.6) { const m = (max + min) / 2; min = m - 0.3; max = m + 0.3; }
+  const t0 = punti[0].t, t1 = Math.max(punti[punti.length - 1].t, t0 + 86400000);
+  const X = t => sx + (t - t0) / (t1 - t0) * (w - sx - dx);
+  const Y = v => su + (1 - (v - min) / (max - min)) * (h - su - giu);
+  ctx.strokeStyle = griglia; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = min + (max - min) * i / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(sx, y); ctx.lineTo(w - dx, y); ctx.stroke();
+    ctx.fillText(v.toFixed(1), 2, y + 4);
+  }
+  for (let i = 0; i <= 3; i++) {
+    const t = t0 + (t1 - t0) * i / 3;
+    const et = new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+    ctx.fillText(et, Math.min(w - dx - ctx.measureText(et).width, Math.max(sx, X(t) - 14)), h - 4);
+  }
+  for (const s of opzioni.soglie || []) {
+    ctx.strokeStyle = s.colore; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(sx, Y(s.v)); ctx.lineTo(w - dx, Y(s.v)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.strokeStyle = ctx.fillStyle = opzioni.colore || colore('--accento'); ctx.lineWidth = 2;
+  ctx.beginPath();
+  punti.forEach((p, i) => (i ? ctx.lineTo(X(p.t), Y(p.v)) : ctx.moveTo(X(p.t), Y(p.v))));
+  ctx.stroke();
+  punti.forEach(p => { ctx.beginPath(); ctx.arc(X(p.t), Y(p.v), 2.5, 0, 7); ctx.fill(); });
+}

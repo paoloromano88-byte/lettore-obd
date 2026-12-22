@@ -10,7 +10,7 @@ import {
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
 } from './elm.js';
 import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js';
-import { miniGrafico, graficoCompleto } from './grafico.js';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js';
 import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js';
 import { creaRefertoPDF, condividiPDF } from './referto.js';
 import {
@@ -29,8 +29,11 @@ import { punteggioGuida } from './guida.js';
 import { consiglioDTC, NOMI_URGENZA } from './consigli.js';
 import { Registrazione, confrontoConfigurazioni } from './preparatore.js';
 import { Scanner, ripristinaAdattatore } from './centraline.js';
+import {
+  verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
+} from './controlli.js';
 
-export const VERSIONE = '3.2.0';
+export const VERSIONE = '3.3.0';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -157,7 +160,7 @@ function aggiornaPulsanti() {
   $('btnDemo').hidden = occupato;
   $('btnDisconnetti').hidden = !occupato;
   $('btnDisconnetti').disabled = false;
-  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio', 'btnTestBatteria', 'btnCentraline'].forEach(id => { $(id).disabled = !c || (id === 'btnCentraline' && !!scansione); });
+  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio', 'btnTestBatteria', 'btnCentraline', 'btnRevisione'].forEach(id => { $(id).disabled = !c || (id === 'btnCentraline' && !!scansione); });
   $('btnPrepAvvia').disabled = !c && !(registrazione && registrazione.attiva);
 }
 let schedaAttiva = 'cruscotto';
@@ -174,7 +177,7 @@ function mostraScheda(nome) {
   if (nome === 'manutenzione') disegnaManutenzione();
   if (nome === 'pieni') disegnaPieni();
   if (nome === 'viaggi') disegnaParcheggio();
-  if (nome === 'auto') disegnaSalute();
+  if (nome === 'auto') { disegnaSalute(); disegnaTrendBatteria(); }
   if (nome === 'mappa') apriMappa();
   disegna();
 }
@@ -222,6 +225,7 @@ async function inizializza() {
   stato.versioneAdattatore = await elm.comando('ATI').catch(() => '');
   impostaStato('Cerco la centralina…', 'lavoro');
   stato.supportati = await pidSupportati(elm);
+  stato.misuraRiposo = false; stato.inizioCollegamento = Date.now();
   if (!stato.supportati.size) throw new Error("L'auto non risponde. Il quadro è acceso? L'adattatore è inserito bene? Prova a scegliere il protocollo a mano in Impostazioni.");
   const prot = await elm.comando('ATDPN').catch(() => '');
   const p = parseInt(prot.replace(/^A/i, '').trim(), 16);
@@ -382,7 +386,7 @@ async function avviaLettura() {
       if (stato.giro % (registrando ? 20 : 5) === 0) {
         const r = await elm.comando('ATRV').catch(() => '');
         const v = parseFloat(r.replace(',', '.'));
-        if (!isNaN(v)) { stato.batteria = v; aggiungiStoria('batteria', v); }
+        if (!isNaN(v)) { stato.batteria = v; aggiungiStoria('batteria', v); misuraBatteriaRiposo(v); }
       }
       fallimentiDiFila = 0;
       if (stato.collegato) impostaStato('Collegato: ' + stato.nome, 'ok');
@@ -602,6 +606,7 @@ async function leggiErrori() {
       const fermo = memorizzati.length ? await leggiFermoImmagine(elm).catch(() => null) : null;
       ultimoReferto = { data: new Date(), memorizzati, inAttesa, permanenti, fermo, spia: st };
     });
+    registraDiagnosi(ultimoReferto);
     disegnaErrori();
   } catch (e) {
     alert('Lettura degli errori non riuscita: ' + testoErrore(e));
@@ -622,8 +627,16 @@ function disegnaErrori() {
   if (!r) return;
   const tutti = [...r.memorizzati.map(c => [c, 'memorizzato']), ...r.inAttesa.map(c => [c, 'in osservazione']),
     ...r.permanenti.filter(c => !r.memorizzati.includes(c)).map(c => [c, 'permanente'])];
+  if (r.confronto && !r.confronto.prima && (r.confronto.nuovi.length || r.confronto.spariti.length)) {
+    const av = document.createElement('div'); av.className = 'codice confronto' + (r.confronto.nuovi.length ? ' nuovo' : '');
+    const b = document.createElement('b');
+    b.textContent = r.confronto.nuovi.length ? '🆕 Errori nuovi rispetto all\'ultima lettura: ' + r.confronto.nuovi.join(', ') : '✅ Rispetto all\'ultima lettura non ci sono errori nuovi';
+    av.append(b);
+    if (r.confronto.spariti.length) { const p = document.createElement('p'); p.textContent = 'Non ci sono più: ' + r.confronto.spariti.join(', ') + '.'; av.append(p); }
+    elenco.append(av);
+  }
   if (!tutti.length) {
-    elenco.innerHTML = '<div class="codice"><b>Nessun errore</b><p>La centralina non ha codici di errore.</p></div>';
+    elenco.insertAdjacentHTML('beforeend', '<div class="codice"><b>Nessun errore</b><p>La centralina non ha codici di errore.</p></div>');
   }
   const marca = vinDecodificato ? vinDecodificato.costruttore.split(' (')[0] : '';
   for (const [codice, tipo] of tutti) {
@@ -690,6 +703,153 @@ async function condividiErrori() {
   try { await navigator.clipboard.writeText(testo); alert('Diagnosi copiata: puoi incollarla in un messaggio.'); }
   catch (e) { scarica('diagnosi.txt', testo, 'text/plain'); }
 }
+/* ================= Storico delle diagnosi ================= */
+const CHIAVE_DIAGNOSI = chiaveAuto('obd-diagnosi');
+let diagnosiDemo = [];
+function storicoDiagnosi() {
+  if (trasporto && trasporto.tipo === 'demo') return diagnosiDemo;
+  try { return JSON.parse(localStorage.getItem(CHIAVE_DIAGNOSI)) || []; } catch (e) { return []; }
+}
+function registraDiagnosi(r) {
+  const demo = trasporto && trasporto.tipo === 'demo';
+  const elenco = storicoDiagnosi();
+  const nuova = riassuntoDiagnosi({ ...r, km: datiManutenzione().km });
+  r.confronto = confrontaDiagnosi(elenco[elenco.length - 1], nuova);
+  const agg = aggiungiDiagnosi(elenco, nuova);
+  if (demo) diagnosiDemo = agg; else localStorage.setItem(CHIAVE_DIAGNOSI, JSON.stringify(agg));
+  if (r.confronto.nuovi.length) { suona(660, 0.25); registra('Errori nuovi rispetto all\'ultima lettura: ' + r.confronto.nuovi.join(', ')); }
+  disegnaStoricoDiagnosi();
+}
+function disegnaStoricoDiagnosi() {
+  const el = $('storicoDiagnosi');
+  const elenco = storicoDiagnosi();
+  if (!elenco.length) return;
+  el.textContent = '';
+  for (let i = elenco.length - 1; i >= 0; i--) {
+    const d = elenco[i], prec = elenco[i - 1];
+    const conf = confrontaDiagnosi(prec, d);
+    const riga = document.createElement('div'); riga.className = 'codice diagnosi';
+    const t = document.createElement('span'); t.className = 'tipo' + (conf.nuovi.length && !conf.prima ? ' permanente' : '');
+    const codici = [...new Set([...d.memorizzati, ...d.inAttesa, ...d.permanenti])];
+    t.textContent = !codici.length ? 'nessun errore' : codici.length + (codici.length === 1 ? ' errore' : ' errori');
+    const b = document.createElement('b'); b.textContent = new Date(d.data).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
+    const p = document.createElement('p');
+    const parti = [];
+    if (d.spia != null) parti.push('spia ' + (d.spia ? 'accesa' : 'spenta'));
+    if (d.km != null) parti.push(formato(d.km) + ' km');
+    if (d.memorizzati.length) parti.push('memorizzati: ' + d.memorizzati.join(', '));
+    if (d.inAttesa.length) parti.push('in osservazione: ' + d.inAttesa.join(', '));
+    if (d.permanenti.length) parti.push('permanenti: ' + d.permanenti.join(', '));
+    if (!conf.prima && conf.nuovi.length) parti.push('🆕 nuovi: ' + conf.nuovi.join(', '));
+    if (!conf.prima && conf.spariti.length) parti.push('spariti: ' + conf.spariti.join(', '));
+    p.textContent = parti.join(' · ');
+    riga.append(t, b, p);
+    el.append(riga);
+  }
+}
+
+/* ================= Pronta per la revisione? ================= */
+let ultimaRevisione = null;
+async function controllaRevisione() {
+  if (!elm) return;
+  const btn = $('btnRevisione'), box = $('esitoRevisione');
+  btn.disabled = true; box.innerHTML = '<p class="nota">Controllo in corso…</p>';
+  try {
+    const d = await sospendi(async () => {
+      await elm.indirizza('funzionale');
+      const st = await leggiStato(elm).catch(() => null);
+      const memorizzati = await leggiDTC(elm, '03', stato.can).catch(() => []);
+      const inAttesa = (await leggiDTC(elm, '07', stato.can).catch(() => [])).filter(c => !memorizzati.includes(c));
+      const permanenti = stato.can ? await leggiDTC(elm, '0A', true).catch(() => []) : [];
+      await elm.indirizza('fisico');
+      const b31 = stato.supportati.has('31') ? await leggiByte(elm, '31').catch(() => null) : null;
+      const rv = parseFloat((await elm.comando('ATRV').catch(() => '')).replace(',', '.'));
+      return { st, memorizzati, inAttesa, permanenti, kmDaCancellazione: b31 ? b31[0] * 256 + b31[1] : null,
+        batteria: isNaN(rv) ? null : rv, motoreAcceso: (stato.valori['0C'] || 0) > 300 };
+    });
+    ultimaRevisione = { data: new Date(), ...verdettoRevisione(d) };
+    ultimoReferto = { data: new Date(), memorizzati: d.memorizzati, inAttesa: d.inAttesa, permanenti: d.permanenti, fermo: null, spia: d.st };
+    registraDiagnosi(ultimoReferto);
+    disegnaErrori();
+    mostraSpia(d.st);
+    disegnaRevisione();
+  } catch (e) {
+    box.innerHTML = ''; alert('Controllo non riuscito: ' + testoErrore(e));
+  } finally { btn.disabled = !stato.collegato; }
+}
+function disegnaRevisione() {
+  const box = $('esitoRevisione'), r = ultimaRevisione;
+  box.textContent = '';
+  if (!r) return;
+  const tit = document.createElement('div'); tit.className = 'verdetto ' + r.esito.replace(' ', '-'); tit.textContent = r.titolo;
+  box.append(tit);
+  for (const v of r.voci) {
+    const d = document.createElement('div'); d.className = 'codice salute';
+    d.innerHTML = '<span class="icona"></span><div><b></b><p></p></div>';
+    d.querySelector('.icona').textContent = ICONE_SALUTE[v.livello];
+    d.querySelector('b').textContent = v.titolo;
+    d.querySelector('p').textContent = v.testo;
+    box.append(d);
+  }
+  const n = document.createElement('p'); n.className = 'nota';
+  n.textContent = 'È un controllo indicativo fatto con gli stessi dati che legge l\'officina; la revisione controlla anche freni, luci, gomme, emissioni e tutto il resto.';
+  box.append(n);
+}
+
+/* ================= Andamento della batteria ================= */
+const CHIAVE_BATTERIA = chiaveAuto('obd-batteria');
+function misureBatteria() { try { return JSON.parse(localStorage.getItem(CHIAVE_BATTERIA)) || []; } catch (e) { return []; } }
+// La prima tensione letta dopo il collegamento, se il motore è spento (entro 3 minuti).
+function misuraBatteriaRiposo(v) {
+  if (stato.misuraRiposo || !trasporto || trasporto.tipo === 'demo') return;
+  if (Date.now() - (stato.inizioCollegamento || 0) > 180000) { stato.misuraRiposo = true; return; }
+  const giri = stato.valori['0C'];
+  if (giri == null) return;
+  stato.misuraRiposo = true;
+  if (giri > 100) return;
+  const prima = misureBatteria(), dopo = aggiungiMisuraBatteria(prima, v);
+  if (dopo !== prima) {
+    localStorage.setItem(CHIAVE_BATTERIA, JSON.stringify(dopo));
+    registra('Batteria a riposo salvata: ' + v.toFixed(2) + ' V');
+    const a = analisiBatteria(dopo);
+    if (a.livello !== 'ok') {
+      const b = $('bannerAllarme');
+      b.textContent = '🔋 Batteria: ' + (a.livello === 'problema' ? 'scarica' : 'da tenere d\'occhio') + ' — guarda la scheda Auto';
+      b.hidden = false; clearTimeout(b._timer); b._timer = setTimeout(() => { b.hidden = true; }, 8000);
+    }
+    if (schedaAttiva === 'auto') disegnaTrendBatteria();
+  }
+}
+function disegnaTrendBatteria() {
+  const misure = misureBatteria(), a = analisiBatteria(misure);
+  const t = $('testoTrendBatteria');
+  t.textContent = ICONE_SALUTE[a.livello] + ' ' + a.testo + (misure.length ? ' (' + misure.length + (misure.length === 1 ? ' misura)' : ' misure)') : '');
+  t.style.color = a.livello === 'problema' ? 'var(--errore)' : a.livello === 'attenzione' ? 'var(--attenzione)' : '';
+  requestAnimationFrame(() => graficoTempo($('graficoTrendBatteria'), misure,
+    { colore: '#f5b83d', soglie: [{ v: 12.4, colore: coloreTemaSicuro('--ok') }, { v: 12.0, colore: coloreTemaSicuro('--errore') }] }));
+}
+const coloreTemaSicuro = nome => getComputedStyle(document.documentElement).getPropertyValue(nome).trim() || '#888';
+
+/* ================= Scadenze nel Calendario ================= */
+async function scadenzeCalendario() {
+  const man = datiManutenzione(), nome = autoAttiva().nome;
+  const eventi = man.voci.map(v => ({ v, s: statoVoce(v) })).filter(x => x.s.dataProssima).map(({ v, s }) => ({
+    id: 'man-' + autoAttiva().id + '-' + v.id + '-' + s.dataProssima,
+    data: s.dataProssima,
+    titolo: '🚗 ' + v.nome + ' — ' + nome,
+    descrizione: 'Scadenza dal libretto di manutenzione del Lettore OBD.' + (s.kmProssimi != null ? ' Oppure a ' + formato(s.kmProssimi) + ' km, se arrivano prima.' : '') + (v.note ? ' ' + v.note : '')
+  }));
+  if (!eventi.length) { alert('Nessuna scadenza con una data. Nel libretto indica quando hai fatto l\'ultimo intervento o la data di scadenza.'); return; }
+  const testo = creaICS(eventi);
+  const nomeFile = 'scadenze-' + nome.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.ics';
+  const file = new File([testo], nomeFile, { type: 'text/calendar' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Scadenze ' + nome }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  scarica(nomeFile, testo, 'text/calendar');
+  registra('Scadenze per il calendario: ' + eventi.length);
+}
+
 /* ================= Tutte le centraline (solo lettura) ================= */
 let scansione = null, ultimeCentraline = null;
 async function cercaCentraline() {
@@ -828,6 +988,9 @@ async function creaReferto() {
           righe: r.fermo.valori.map(({ pid, b }) => { const p = PID[pid]; return [p.nome, p.testo ? p.testo(b) : formato(p.f(b), p.dec) + ' ' + p.unita]; }) });
       }
     }
+    if (ultimaRevisione) sezioni.push({ titolo: 'Pronta per la revisione? ' + ultimaRevisione.titolo.replace(/^\S+\s/, ''),
+      righe: ultimaRevisione.voci.map(v => [v.titolo, ({ ok: 'OK', attenzione: 'ATTENZIONE', problema: 'PROBLEMA' })[v.livello] + ' - ' + v.testo]) });
+    { const a = analisiBatteria(misureBatteria()); if (a.misure) sezioni.push({ titolo: 'Andamento della batteria a riposo', testo: a.testo + ' Misure salvate: ' + a.misure + '.' }); }
     if (ultimeCentraline && ultimeCentraline.centraline.length) {
       for (const c of ultimeCentraline.centraline) {
         sezioni.push({ titolo: 'Centralina: ' + c.nome + ' [' + c.richiesta + ']',
@@ -1742,6 +1905,9 @@ $('btnReferto').addEventListener('click', creaReferto);
 $('avvisoManutenzione').addEventListener('click', () => mostraScheda('manutenzione'));
 $('btnCancellaErrori').addEventListener('click', cancellaErrori);
 $('btnCentraline').addEventListener('click', cercaCentraline);
+$('btnRevisione').addEventListener('click', controllaRevisione);
+$('btnCalendario').addEventListener('click', scadenzeCalendario);
+disegnaStoricoDiagnosi();
 $('btnFermaCentraline').addEventListener('click', () => { if (scansione) { scansione.annullato = true; $('statoCentraline').textContent = 'Mi fermo…'; } });
 $('btnInfoAuto').addEventListener('click', () => leggiInfoAuto(false));
 $('btnPrestazioneReset').addEventListener('click', ricominciaProva);

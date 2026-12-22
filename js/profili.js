@@ -2,7 +2,7 @@
 const CHIAVE = 'obd-profili';
 // Dati salvati per auto in localStorage. La prima auto usa le chiavi di sempre,
 // così i dati delle versioni precedenti restano suoi.
-export const BASI = ['obd-impostazioni', 'obd-manutenzione', 'obd-prestazioni', 'obd-rifornimenti', 'obd-parcheggio'];
+export const BASI = ['obd-impostazioni', 'obd-manutenzione', 'obd-prestazioni', 'obd-rifornimenti', 'obd-parcheggio', 'obd-diagnosi', 'obd-batteria'];
 
 function leggi() {
   try {
