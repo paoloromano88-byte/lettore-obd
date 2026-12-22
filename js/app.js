@@ -1,39 +1,39 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js';
-import { descriviDTC } from './dtc.js';
-import { decodificaVIN } from './vin.js';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js';
-import { TrasportoDemo } from './demo.js';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.3.2';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.3.2';
+import { descriviDTC } from './dtc.js?v=3.3.2';
+import { decodificaVIN } from './vin.js?v=3.3.2';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.3.2';
+import { TrasportoDemo } from './demo.js?v=3.3.2';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js';
-import { creaRefertoPDF, condividiPDF } from './referto.js';
+} from './elm.js?v=3.3.2';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.3.2';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.3.2';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.3.2';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.3.2';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js';
+} from './manutenzione.js?v=3.3.2';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js';
-import { disegnaStatistiche } from './statistiche.js';
-import { MonitorSalute, valutaAvviamento } from './salute.js';
-import { punteggioGuida } from './guida.js';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js';
-import { Scanner, ripristinaAdattatore } from './centraline.js';
+} from './profili.js?v=3.3.2';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.3.2';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.3.2';
+import { disegnaStatistiche } from './statistiche.js?v=3.3.2';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.3.2';
+import { punteggioGuida } from './guida.js?v=3.3.2';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.3.2';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.3.2';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.3.2';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js';
+} from './controlli.js?v=3.3.2';
 
-export const VERSIONE = '3.3.1';
+export const VERSIONE = '3.3.2';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -2038,8 +2038,22 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
       });
     });
   }).catch(e => registra('Funzionamento offline non disponibile: ' + testoErrore(e)));
-  $('btnAggiorna').addEventListener('click', () => location.reload());
 }
+// Controllo della versione online (senza cache): GitHub Pages fa tenere i file 10 minuti e Bluefy li riusa.
+let versioneOnline = null;
+async function controllaAggiornamento() {
+  if (location.protocol !== 'https:' || !navigator.onLine) return;
+  try {
+    const t = await (await fetch('js/app.js?controllo=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/VERSIONE = '([0-9.]+)'/);
+    if (m && m[1] !== VERSIONE) { versioneOnline = m[1]; $('avvisoAggiornamento').hidden = false; registra('Versione nuova online: ' + m[1]); }
+  } catch (e) { /* offline */ }
+}
+$('btnAggiorna').addEventListener('click', () => {
+  location.replace(location.pathname + '?v=' + (versioneOnline || Date.now()) + location.hash);
+});
+controllaAggiornamento();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaAggiornamento(); });
 
 // Per le prove automatiche.
 window.__obd = { get trasporto() { return trasporto; }, stato, imp, storia, get viaggio() { return viaggio; }, CALCOLATI, litriOra, risultati: () => risultati, get prova() { return prova; } };

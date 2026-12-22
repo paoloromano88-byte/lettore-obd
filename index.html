@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icona-192.png">
-<link rel="stylesheet" href="stile.css">
+<link rel="stylesheet" href="stile.css?v=3.3.2">
 <script>
   // Tema prima del disegno, per non vedere il lampo di colore sbagliato.
   try { var g = JSON.parse(localStorage.getItem('obd-globali') || 'null') || JSON.parse(localStorage.getItem('obd-impostazioni') || '{}'); if (g.tema === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
@@ -413,6 +413,6 @@
   I dati arrivano dalla centralina dell'auto e le stime (consumo, potenza, prestazioni) sono indicative.
 </footer>
 
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=3.3.2"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 // e ne legge identificazione e codici di errore con i servizi diagnostici standard
 // UDS (ISO 14229: 3E «ci sei?», 22 «leggi dato», 19 «leggi errori») e KWP2000 (18, 1A).
 // Non scrive, non codifica, non comanda attuatori e non cancella nulla.
-import { decodificaDTC, descriviDTC } from './dtc.js';
+import { decodificaDTC, descriviDTC } from './dtc.js?v=3.3.2';
 
 const hex = (n, l = 2) => n.toString(16).toUpperCase().padStart(l, '0');
 const attendi = ms => new Promise(r => setTimeout(r, ms));

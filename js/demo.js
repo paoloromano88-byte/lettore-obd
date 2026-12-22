@@ -1,6 +1,6 @@
 // Adattatore simulato per «Prova senza auto»: risponde come un ELM327 su CAN 11 bit.
-import { registra } from './registro.js';
-import { PID } from './pid.js';
+import { registra } from './registro.js?v=3.3.2';
+import { PID } from './pid.js?v=3.3.2';
 
 const hx = (v, n = 1) => {
   v = Math.max(0, Math.round(v));
