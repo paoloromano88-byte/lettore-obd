@@ -1,5 +1,5 @@
 // Statistiche del mese e dell'anno: km, carburante, spese, CO2, dai viaggi, dai pieni e dalla manutenzione.
-import { graficoBarre, coloreTema } from './grafico.js?v=3.4.0';
+import { graficoBarre, coloreTema } from './grafico.js?v=3.4.1';
 
 const $ = id => document.getElementById(id);
 const formato = (v, d = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });

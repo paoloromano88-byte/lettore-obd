@@ -1,40 +1,40 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.4.0';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.4.0';
-import { descriviDTC } from './dtc.js?v=3.4.0';
-import { decodificaVIN } from './vin.js?v=3.4.0';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.4.0';
-import { TrasportoDemo } from './demo.js?v=3.4.0';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.4.1';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.4.1';
+import { descriviDTC } from './dtc.js?v=3.4.1';
+import { decodificaVIN } from './vin.js?v=3.4.1';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.4.1';
+import { TrasportoDemo } from './demo.js?v=3.4.1';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js?v=3.4.0';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.4.0';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.4.0';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.4.0';
-import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.4.0';
+} from './elm.js?v=3.4.1';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.4.1';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.4.1';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.4.1';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.4.1';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js?v=3.4.0';
+} from './manutenzione.js?v=3.4.1';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js?v=3.4.0';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.4.0';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.4.0';
-import { disegnaStatistiche } from './statistiche.js?v=3.4.0';
-import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.4.0';
-import { punteggioGuida } from './guida.js?v=3.4.0';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.4.0';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.4.0';
-import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.4.0';
-import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.4.0';
+} from './profili.js?v=3.4.1';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.4.1';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.4.1';
+import { disegnaStatistiche } from './statistiche.js?v=3.4.1';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.4.1';
+import { punteggioGuida } from './guida.js?v=3.4.1';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.4.1';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.4.1';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.4.1';
+import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.4.1';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js?v=3.4.0';
+} from './controlli.js?v=3.4.1';
 
-export const VERSIONE = '3.4.0';
+export const VERSIONE = '3.4.1';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });

@@ -225,6 +225,22 @@ C0121|Relè elettrovalvole ABS: circuito
 B0001|Airbag guidatore (stadio 1): circuito
 B0002|Airbag guidatore (stadio 2): circuito
 B0010|Airbag passeggero (stadio 1): circuito
+P0196|Sensore temperatura olio motore: valori non plausibili
+P0197|Sensore temperatura olio motore: segnale basso
+P0198|Sensore temperatura olio motore: segnale alto
+P0460|Sensore livello carburante: circuito guasto
+P0461|Sensore livello carburante: valori non plausibili
+P0462|Sensore livello carburante: segnale basso
+P0463|Sensore livello carburante: segnale alto
+P0520|Sensore pressione olio motore: circuito guasto
+P0521|Sensore pressione olio motore: valori non plausibili
+P0522|Sensore pressione olio motore: segnale basso
+P0523|Sensore pressione olio motore: segnale alto
+P2264|Sensore acqua nel gasolio: circuito guasto
+P2269|Acqua nel gasolio: scaricare l'acqua dal filtro del gasolio
+P250A|Sensore livello olio motore: circuito guasto
+P250F|Livello olio motore troppo basso
+P2560|Livello liquido di raffreddamento basso
 `;
 ELENCO.trim().split('\n').forEach(r => { const [c, t] = r.split('|'); metti(c.trim(), t.trim()); });
 
