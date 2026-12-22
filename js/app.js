@@ -33,7 +33,7 @@ import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
 } from './controlli.js';
 
-export const VERSIONE = '3.3.0';
+export const VERSIONE = '3.3.1';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -912,6 +912,12 @@ function disegnaCentraline() {
         const cod = document.createElement('b'); cod.textContent = x.codice;
         li.append(cod, document.createTextNode(' — ' + x.descrizione + (x.tipo ? ' (' + x.tipo + ')' : '') + ' · ' + x.stato.testo.join(', ')));
         if (x.stato.attivo) li.className = 'attivo';
+        const vinC = (c.ident.find(([k]) => /VIN/.test(k)) || [])[1] || vinLetto;
+        const dv = vinC ? decodificaVIN(vinC) : null;
+        const a = document.createElement('a');
+        a.href = 'https://www.google.com/search?q=' + encodeURIComponent(x.base + ' ' + (dv ? dv.costruttore.split(' (')[0] : ''));
+        a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Cerca ↗';
+        li.append(a);
         ul.append(li);
       }
       d.append(ul);

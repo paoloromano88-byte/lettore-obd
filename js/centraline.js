@@ -38,7 +38,7 @@ export function ricomponi(testo) {
 const DATI_UDS = [
   ['F197', 'Nome del sistema'], ['F18A', 'Fornitore'], ['F187', 'Codice ricambio'], ['F191', 'Codice hardware'],
   ['F194', 'Software del fornitore'], ['F195', 'Versione software'], ['F18C', 'Numero di serie'], ['F190', 'Numero di telaio (VIN)'],
-  ['F111', 'Dato F111 (della casa)'], ['F121', 'Dato F121 (della casa)'], ['F150', 'Dato F150 (della casa)'], ['F151', 'Dato F151 (della casa)']
+  ['F111', 'Codice ricambio hardware (Mercedes)'], ['F121', 'Codici software (Mercedes)'], ['F150', 'Versione hardware (Mercedes)'], ['F151', 'Versioni software (Mercedes)']
 ];
 const NOMI_NOTI = { '7E0': 'Motore', '7E1': 'Cambio' };
 
@@ -60,6 +60,19 @@ export function testoDato(b) {
   return b.map(x => hex(x)).join(' ');
 }
 
+// Codici Mercedes: 10 cifre scritte come sui ricambi («A 000 901 21 00»); versioni a gruppi di 3 byte.
+const ricambio = c => 'A ' + c.slice(0, 3) + ' ' + c.slice(3, 6) + ' ' + c.slice(6, 8) + ' ' + c.slice(8, 10);
+export function formattaDato(did, b) {
+  const v = testoDato(b);
+  if ((did === 'F111' || did === 'F121' || did === 'F187') && /^(\d{10})+$/.test(v)) return v.match(/\d{10}/g).map(ricambio).join(' · ');
+  if ((did === 'F150' || did === 'F151') && b.length && b.length % 3 === 0 && v === b.map(x => hex(x)).join(' ')) {
+    const gruppi = [];
+    for (let i = 0; i < b.length; i += 3) gruppi.push(hex(b[i]) + '/' + hex(b[i + 1]) + ' ' + hex(b[i + 2]));
+    return gruppi.join(' · ');
+  }
+  return v;
+}
+
 export function statoDTC(s, uds) {
   if (!uds) return { attivo: !!(s & 0x40) || !!(s & 0x20), testo: (s & 0x20) || (s & 0x40) ? ['presente'] : ['memorizzato'] };
   const t = [];
@@ -67,7 +80,7 @@ export function statoDTC(s, uds) {
   if (s & 0x08) t.push('confermato');
   if (s & 0x04) t.push('in osservazione');
   if (s & 0x80) t.push('accende una spia');
-  if (!t.length) t.push('storico');
+  if (!t.length) t.push('storico, non presente adesso');
   return { attivo: !!(s & 0x01), testo: t };
 }
 function codiceDTC(h, l, ftb) {
@@ -140,7 +153,7 @@ export class Scanner {
       const b = await this.risposta(ecu, '22' + did);
       if (b && b[0] === 0x62 && hex(b[1]) + hex(b[2]) === did) {
         out.protocollo = 'UDS';
-        const v = testoDato(b.slice(3));
+        const v = formattaDato(did, b.slice(3));
         if (v) out.ident.push([etichetta, v]);
         if (did === 'F197' && v && !out.nome) out.nome = v;
       } else if (b && b[0] === 0x7F && (b[2] === 0x11 || b[2] === 0x7F)) { if (++rifiuti >= 3 && !out.protocollo) break; }
