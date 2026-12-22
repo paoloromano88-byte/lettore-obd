@@ -184,3 +184,13 @@ body.senza-scorrimento { overflow: hidden; }
 .nav-dati .arrivo { font-size: 14px; }
 .leaflet-control-attribution { font-size: 9px !important; }
 #navCerca { font-family: inherit; text-transform: none; background: var(--pannello2); border: 1px solid var(--bordo); border-radius: 8px; padding: 8px 10px; color: var(--testo); -webkit-appearance: none; appearance: none; }
+
+/* Tutte le centraline */
+.codice .tipo.ok { color: var(--ok); }
+.centralina .tabella { margin: 8px 0 4px; font-size: .9em; }
+.centralina .tabella td { word-break: break-word; }
+ul.dtc-centralina { margin: 8px 0 0; padding-left: 18px; }
+ul.dtc-centralina li { margin: 4px 0; }
+ul.dtc-centralina li b { font-family: ui-monospace, Menlo, monospace; }
+ul.dtc-centralina li.attivo b { color: var(--errore); }
+.centralina > b { font-family: inherit; }

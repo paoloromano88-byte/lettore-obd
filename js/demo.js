@@ -11,6 +11,16 @@ const hx = (v, n = 1) => {
 const testoHex = byte => byte.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 const ascii = s => [...s].map(c => c.charCodeAt(0));
 
+// Centraline inventate per provare «Tutte le centraline» senza auto (nomi e codici di fantasia).
+const CENTRALINE_DEMO = {
+  '7E0': { risposta: '7E8', dati: { F197: 'MOTORE DEMO', F18A: 'FORNITORE A', F187: '0000000001', F190: 'ZFA312000L1234567', F195: '1.2.3' },
+    dtc: [[0x01, 0x71, 0x00, 0x09], [0x04, 0x20, 0x00, 0x08]] },
+  '7E1': { risposta: '7E9', dati: { F197: 'CAMBIO DEMO', F18A: 'FORNITORE B', F187: '0000000002' }, dtc: [] },
+  '740': { risposta: '748', dati: { F197: 'QUADRO DEMO', F187: '0000000003', F195: '4.5' },
+    dtc: [[0x90, 0x12, 0x13, 0x08], [0xD1, 0x23, 0x87, 0x2F]] },
+  '7A0': { risposta: '7A8', kwp: true, dati: { 86: 'CLIMA DEMO KWP', 87: 'HW 01 SW 02' }, dtc: [[0x91, 0x40, 0, 0x20]] }
+};
+
 export class TrasportoDemo {
   constructor() {
     this.tipo = 'demo';
@@ -127,7 +137,11 @@ export class TrasportoDemo {
     if (cmd === 'ATRV') return this.tensione().toFixed(1) + 'V';
     if (cmd === 'ATDPN') return 'A6';
     if (cmd === 'ATDP') return 'AUTO, ISO 15765-4 (CAN 11/500)';
+    if (cmd === 'ATH1') { this.intestazioni = true; return 'OK'; }
+    if (cmd === 'ATH0' || cmd === 'ATZ' || cmd === 'ATWS' || cmd === 'ATD') { this.intestazioni = false; this.verso = '7E0'; return 'OK'; }
+    if (cmd.startsWith('ATSH')) { this.verso = cmd.slice(4); return 'OK'; }
     if (cmd.startsWith('AT')) return 'OK';
+    if (this.intestazioni) return this.rispondiCentralina(cmd);
     const s = this.stato();
     const modo = cmd.slice(0, 2);
     if (modo === '01') {
@@ -167,6 +181,52 @@ export class TrasportoDemo {
     if (cmd === '0906') return this.risposta([0x49, 0x06, 0x01, 0x1A, 0x2B, 0x3C, 0x4D]);
     if (cmd === '090A') return this.risposta([0x49, 0x0A, 0x01, ...ascii('ECM'), 0, ...ascii('-EngineControl'), 0, 0]);
     return 'NO DATA';
+  }
+
+  // Con le intestazioni accese: centraline di prova che rispondono ai servizi diagnostici UDS/KWP (solo lettura).
+  rispondiCentralina(cmd) {
+    const verso = this.verso || '7DF';
+    if (verso === '7DF') {
+      if (cmd === '0100') return ['7E8', '7E9'].map(id => this.messaggio(id, [0x41, 0x00, ...this.maschera(0)])).join('\n');
+      return 'NO DATA';
+    }
+    const c = CENTRALINE_DEMO[verso];
+    if (!c) return 'NO DATA';
+    const sid = parseInt(cmd.slice(0, 2), 16);
+    const no = codice => this.messaggio(c.risposta, [0x7F, sid, codice]);
+    if (cmd === '3E00') return c.kwp ? no(0x11) : this.messaggio(c.risposta, [0x7E, 0x00]);
+    if (sid === 0x22) {
+      if (c.kwp) return no(0x11);
+      const did = cmd.slice(2, 6), v = c.dati[did];
+      return v ? this.messaggio(c.risposta, [0x62, parseInt(did.slice(0, 2), 16), parseInt(did.slice(2), 16), ...ascii(v)]) : no(0x31);
+    }
+    if (cmd === '1902FF') {
+      if (c.kwp) return no(0x11);
+      const b = [0x59, 0x02, 0xFF];
+      c.dtc.forEach(([h, l, f, st]) => b.push(h, l, f, st));
+      return this.messaggio(c.risposta, b);
+    }
+    if (cmd.startsWith('1A') && c.kwp) {
+      const v = c.dati[cmd.slice(2)];
+      return v ? this.messaggio(c.risposta, [0x5A, parseInt(cmd.slice(2), 16), ...ascii(v)]) : no(0x12);
+    }
+    if (cmd === '1802FF00' && c.kwp) {
+      const b = [0x58, c.dtc.length];
+      c.dtc.forEach(([h, l, , st]) => b.push(h, l, st));
+      return this.messaggio(c.risposta, b);
+    }
+    return no(0x11);
+  }
+  // Messaggio CAN come lo mostra l'ELM327 con ATH1: singolo oppure primo e successivi (ISO-TP).
+  messaggio(id, byte) {
+    if (byte.length <= 7) return id + ' ' + testoHex([byte.length, ...byte]);
+    const righe = [id + ' ' + testoHex([0x10 | (byte.length >> 8), byte.length & 255, ...byte.slice(0, 6)])];
+    for (let i = 6, k = 1; i < byte.length; i += 7, k++) {
+      const pezzo = byte.slice(i, i + 7);
+      while (pezzo.length < 7) pezzo.push(0xAA);
+      righe.push(id + ' ' + testoHex([0x20 | (k & 15), ...pezzo]));
+    }
+    return righe.join('\n');
   }
 
   async invia(testo) {

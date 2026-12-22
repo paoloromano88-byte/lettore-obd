@@ -28,8 +28,9 @@ import { MonitorSalute, valutaAvviamento } from './salute.js';
 import { punteggioGuida } from './guida.js';
 import { consiglioDTC, NOMI_URGENZA } from './consigli.js';
 import { Registrazione, confrontoConfigurazioni } from './preparatore.js';
+import { Scanner, ripristinaAdattatore } from './centraline.js';
 
-export const VERSIONE = '3.1.0';
+export const VERSIONE = '3.2.0';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -156,7 +157,7 @@ function aggiornaPulsanti() {
   $('btnDemo').hidden = occupato;
   $('btnDisconnetti').hidden = !occupato;
   $('btnDisconnetti').disabled = false;
-  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio', 'btnTestBatteria'].forEach(id => { $(id).disabled = !c; });
+  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio', 'btnTestBatteria', 'btnCentraline'].forEach(id => { $(id).disabled = !c || (id === 'btnCentraline' && !!scansione); });
   $('btnPrepAvvia').disabled = !c && !(registrazione && registrazione.attiva);
 }
 let schedaAttiva = 'cruscotto';
@@ -225,6 +226,7 @@ async function inizializza() {
   const prot = await elm.comando('ATDPN').catch(() => '');
   const p = parseInt(prot.replace(/^A/i, '').trim(), 16);
   stato.can = isNaN(p) || (p >= 6 && p <= 9);
+  stato.numeroProtocollo = isNaN(p) ? imp.protocollo : p.toString(16).toUpperCase();
   stato.protocollo = (await elm.comando('ATDP').catch(() => '')).replace(/^AUTO,\s*/i, '');
   registra('Protocollo ' + stato.protocollo + ' (' + prot + ') — dati disponibili: ' + [...stato.supportati].join(' '));
   // Con CAN, le letture continue vanno solo alla centralina motore: più veloci e senza risposte doppie.
@@ -679,6 +681,7 @@ function testoReferto() {
     righe.push('', 'Fermo immagine (' + r.fermo.codice + '):');
     r.fermo.valori.forEach(({ pid, b }) => { const p = PID[pid]; righe.push('  ' + p.nome + ': ' + (p.testo ? p.testo(b) : formato(p.f(b), p.dec) + ' ' + p.unita)); });
   }
+  righe.push(...righeCentraline());
   return righe.join('\n');
 }
 async function condividiErrori() {
@@ -687,6 +690,89 @@ async function condividiErrori() {
   try { await navigator.clipboard.writeText(testo); alert('Diagnosi copiata: puoi incollarla in un messaggio.'); }
   catch (e) { scarica('diagnosi.txt', testo, 'text/plain'); }
 }
+/* ================= Tutte le centraline (solo lettura) ================= */
+let scansione = null, ultimeCentraline = null;
+async function cercaCentraline() {
+  if (!elm || scansione) return;
+  if (!stato.can) { alert('Questa funzione serve per le auto con CAN (protocollo 6–9). La tua auto usa un protocollo più vecchio.'); return; }
+  const btn = $('btnCentraline'), ferma = $('btnFermaCentraline'), st = $('statoCentraline');
+  btn.disabled = true; ferma.hidden = false;
+  st.textContent = 'Preparo l\'adattatore…';
+  $('elencoCentraline').textContent = '';
+  const scanner = scansione = new Scanner(elm);
+  const risultati = [];
+  try {
+    await sospendi(async () => {
+      try {
+        await scanner.prepara();
+        const trovate = await scanner.cerca((f, n) => { st.textContent = 'Cerco le centraline… ' + Math.round(f * 100) + '% — trovate: ' + n; });
+        for (let i = 0; i < trovate.length && !scanner.annullato; i++) {
+          st.textContent = 'Leggo la centralina ' + (i + 1) + ' di ' + trovate.length + ' (' + trovate[i].richiesta + ')…';
+          risultati.push(await scanner.leggi(trovate[i]));
+          ultimeCentraline = { data: new Date(), centraline: risultati.slice(), interrotta: false };
+          disegnaCentraline();
+        }
+      } finally {
+        st.textContent = 'Rimetto l\'adattatore come prima…';
+        await ripristinaAdattatore(elm, stato.numeroProtocollo);
+      }
+    });
+    ultimeCentraline = { data: new Date(), centraline: risultati, interrotta: scanner.annullato };
+    disegnaCentraline();
+    const errori = risultati.reduce((n, c) => n + c.dtc.length, 0);
+    st.textContent = (scanner.annullato ? 'Ricerca fermata. ' : '') + 'Centraline trovate: ' + risultati.length + ' — codici di errore: ' + errori + '.';
+  } catch (e) {
+    st.textContent = 'Ricerca non riuscita: ' + testoErrore(e);
+  } finally {
+    scansione = null; ferma.hidden = true; btn.disabled = !stato.collegato;
+  }
+}
+function disegnaCentraline() {
+  const el = $('elencoCentraline');
+  el.textContent = '';
+  const r = ultimeCentraline;
+  if (!r) return;
+  if (!r.centraline.length) { el.innerHTML = '<div class="vuoto">Nessuna centralina ha risposto ai comandi diagnostici.</div>'; return; }
+  for (const c of r.centraline) {
+    const d = document.createElement('div'); d.className = 'codice centralina';
+    const t = document.createElement('span'); t.className = 'tipo' + (c.dtc.length ? '' : ' ok');
+    t.textContent = c.dtc.length ? c.dtc.length + (c.dtc.length === 1 ? ' errore' : ' errori') : 'nessun errore';
+    const b = document.createElement('b'); b.textContent = c.nome;
+    const p = document.createElement('p'); p.textContent = 'Indirizzo ' + c.richiesta + ' → ' + c.risposta + (c.protocollo ? ' · ' + c.protocollo : '');
+    d.append(t, b, p);
+    if (c.ident.length) {
+      const tab = document.createElement('table'); tab.className = 'tabella';
+      for (const [k, v] of c.ident) { const tr = tab.insertRow(); tr.insertCell().textContent = k; tr.cells[0].className = 'sx'; tr.insertCell().textContent = v; }
+      d.append(tab);
+    }
+    if (c.dtc.length) {
+      const ul = document.createElement('ul'); ul.className = 'dtc-centralina';
+      for (const x of c.dtc) {
+        const li = document.createElement('li');
+        const cod = document.createElement('b'); cod.textContent = x.codice;
+        li.append(cod, document.createTextNode(' — ' + x.descrizione + (x.tipo ? ' (' + x.tipo + ')' : '') + ' · ' + x.stato.testo.join(', ')));
+        if (x.stato.attivo) li.className = 'attivo';
+        ul.append(li);
+      }
+      d.append(ul);
+    }
+    c.note.forEach(n => { const q = document.createElement('p'); q.textContent = n; d.append(q); });
+    el.append(d);
+  }
+}
+function righeCentraline() {
+  const r = ultimeCentraline;
+  if (!r || !r.centraline.length) return [];
+  const righe = ['', 'Tutte le centraline (' + r.data.toLocaleString('it-IT') + (r.interrotta ? ', ricerca interrotta' : '') + '):'];
+  for (const c of r.centraline) {
+    righe.push('  ' + c.nome + ' [' + c.richiesta + '] ' + (c.protocollo || ''));
+    c.ident.forEach(([k, v]) => righe.push('    ' + k + ': ' + v));
+    if (!c.dtc.length) righe.push('    Nessun errore.');
+    c.dtc.forEach(x => righe.push('    ' + x.codice + ' — ' + x.descrizione + (x.tipo ? ' (' + x.tipo + ')' : '') + ' · ' + x.stato.testo.join(', ')));
+  }
+  return righe;
+}
+
 async function cancellaErrori() {
   if (!elm) return;
   if (!confirm('Cancellare i codici di errore e spegnere la spia motore?\n\nFallo solo a motore SPENTO e quadro acceso, e solo dopo aver annotato o condiviso i codici.')) return;
@@ -740,6 +826,14 @@ async function creaReferto() {
       if (r.fermo && r.fermo.valori.length) {
         sezioni.push({ titolo: 'Fermo immagine (' + r.fermo.codice + ')', testo: 'Valori del motore nel momento in cui il guasto è stato registrato.',
           righe: r.fermo.valori.map(({ pid, b }) => { const p = PID[pid]; return [p.nome, p.testo ? p.testo(b) : formato(p.f(b), p.dec) + ' ' + p.unita]; }) });
+      }
+    }
+    if (ultimeCentraline && ultimeCentraline.centraline.length) {
+      for (const c of ultimeCentraline.centraline) {
+        sezioni.push({ titolo: 'Centralina: ' + c.nome + ' [' + c.richiesta + ']',
+          testo: (c.dtc.length ? 'Codici di errore: ' + c.dtc.length + '.' : 'Nessun codice di errore.') + (c.protocollo ? ' Protocollo ' + c.protocollo + '.' : ''),
+          righe: c.ident.length ? c.ident : undefined,
+          elenco: c.dtc.length ? c.dtc.map(x => ({ codice: x.codice, tipo: x.stato.testo.join(', '), descrizione: x.descrizione + (x.tipo ? ' (' + x.tipo + ')' : '') })) : undefined });
       }
     }
     const st = (r && r.spia) || (ultimeInfo && ultimeInfo.st);
@@ -1647,6 +1741,8 @@ $('btnCondividiErrori').addEventListener('click', condividiErrori);
 $('btnReferto').addEventListener('click', creaReferto);
 $('avvisoManutenzione').addEventListener('click', () => mostraScheda('manutenzione'));
 $('btnCancellaErrori').addEventListener('click', cancellaErrori);
+$('btnCentraline').addEventListener('click', cercaCentraline);
+$('btnFermaCentraline').addEventListener('click', () => { if (scansione) { scansione.annullato = true; $('statoCentraline').textContent = 'Mi fermo…'; } });
 $('btnInfoAuto').addEventListener('click', () => leggiInfoAuto(false));
 $('btnPrestazioneReset').addEventListener('click', ricominciaProva);
 $('btnCancellaRisultati').addEventListener('click', () => { if (confirm('Cancellare tutti i risultati delle prove?')) { risultati = []; localStorage.removeItem('obd-prestazioni'); disegnaRisultati(); } });
