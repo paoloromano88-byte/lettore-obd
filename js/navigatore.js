@@ -1,6 +1,6 @@
 // Mappa dal vivo e navigatore: posizione con direzione, strada fatta, viste Strade / Satellite / Notte,
 // ricerca della destinazione, percorso con indicazioni a voce e ricalcolo, distributori, officine e parcheggi vicini.
-import { caricaLeaflet } from './mappa.js?v=3.4.2';
+import { caricaLeaflet } from './mappa.js?v=3.5.0';
 
 const $ = id => document.getElementById(id);
 const fmt = (v, d = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });

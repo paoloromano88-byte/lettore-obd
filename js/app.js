@@ -1,40 +1,43 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.4.2';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.4.2';
-import { descriviDTC } from './dtc.js?v=3.4.2';
-import { decodificaVIN } from './vin.js?v=3.4.2';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.4.2';
-import { TrasportoDemo } from './demo.js?v=3.4.2';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.5.0';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.5.0';
+import { descriviDTC } from './dtc.js?v=3.5.0';
+import { decodificaVIN } from './vin.js?v=3.5.0';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.5.0';
+import { TrasportoDemo } from './demo.js?v=3.5.0';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js?v=3.4.2';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.4.2';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.4.2';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.4.2';
-import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.4.2';
+} from './elm.js?v=3.5.0';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.5.0';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.5.0';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.5.0';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.5.0';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js?v=3.4.2';
+} from './manutenzione.js?v=3.5.0';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js?v=3.4.2';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.4.2';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.4.2';
-import { disegnaStatistiche } from './statistiche.js?v=3.4.2';
-import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.4.2';
-import { punteggioGuida } from './guida.js?v=3.4.2';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.4.2';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.4.2';
-import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.4.2';
-import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.4.2';
+} from './profili.js?v=3.5.0';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.5.0';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.5.0';
+import { disegnaStatistiche } from './statistiche.js?v=3.5.0';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.5.0';
+import { punteggioGuida } from './guida.js?v=3.5.0';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.5.0';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.5.0';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.5.0';
+import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.5.0';
+import {
+  Esploratore, INTERVALLI, totaleIntervallo, numero as numeroDID, testoHex, testoLeggibile, testoNegativa, riassumiOsservazione
+} from './esploratore.js?v=3.5.0';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js?v=3.4.2';
+} from './controlli.js?v=3.5.0';
 
-export const VERSIONE = '3.4.2';
+export const VERSIONE = '3.5.0';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -161,7 +164,7 @@ function aggiornaPulsanti() {
   $('btnDemo').hidden = occupato;
   $('btnDisconnetti').hidden = !occupato;
   $('btnDisconnetti').disabled = false;
-  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio', 'btnTestBatteria', 'btnCentraline', 'btnRevisione'].forEach(id => { $(id).disabled = !c || (id === 'btnCentraline' && !!scansione); });
+  ['btnLeggiErrori', 'btnCancellaErrori', 'btnInfoAuto', 'btnInvia', 'btnNuovoViaggio', 'btnTestBatteria', 'btnCentraline', 'btnRevisione', 'btnEspCerca', 'btnEspOsserva'].forEach(id => { $(id).disabled = !c || (id === 'btnCentraline' && !!scansione); });
   $('btnPrepAvvia').disabled = !c && !(registrazione && registrazione.attiva);
 }
 let schedaAttiva = 'cruscotto';
@@ -179,6 +182,7 @@ function mostraScheda(nome) {
   if (nome === 'pieni') disegnaPieni();
   if (nome === 'viaggi') disegnaParcheggio();
   if (nome === 'auto') { disegnaSalute(); disegnaTrendBatteria(); disegnaDPF(); }
+  if (nome === 'terminale') disegnaEsploratore();
   if (nome === 'mappa') apriMappa();
   disegna();
 }
@@ -942,6 +946,184 @@ async function scadenzeCalendario() {
   }
   scarica(nomeFile, testo, 'text/calendar');
   registra('Scadenze per il calendario: ' + eventi.length);
+}
+
+/* ================= Esploratore della centralina motore (solo lettura) ================= */
+const CHIAVE_ESP = chiaveAuto('obd-esploratore');
+const VUOTO_ESP = () => ({ trovati: {}, altri: {}, progresso: {}, etichette: {}, foto: {} });
+let espDemo = null, esplorazione = null, campioniEsp = [], riassuntoEsp = {};
+function datiEsp() {
+  if (trasporto && trasporto.tipo === 'demo') return espDemo || (espDemo = VUOTO_ESP());
+  try { return Object.assign(VUOTO_ESP(), JSON.parse(localStorage.getItem(CHIAVE_ESP)) || {}); } catch (e) { return VUOTO_ESP(); }
+}
+function salvaEsp(d) { if (trasporto && trasporto.tipo === 'demo') espDemo = d; else localStorage.setItem(CHIAVE_ESP, JSON.stringify(d)); }
+const NOTI_ESP = [['0C', 'Giri motore'], ['0D', 'Velocità'], ['05', 'Temperatura acqua'], ['04', 'Carico motore'], ['0F', 'Temperatura aria aspirata'], ['0B', 'Pressione collettore'], ['5C', 'Temperatura olio']];
+function preparaEsploratore() {
+  const sel = $('espIntervallo');
+  if (!sel.options.length) for (const [k, v] of Object.entries(INTERVALLI)) sel.add(new Option(v.nome, k));
+  disegnaEsploratore();
+}
+function pulsantiEsp(attivo) {
+  $('btnEspFerma').hidden = !attivo;
+  $('btnEspCerca').disabled = attivo || !stato.collegato;
+  $('btnEspOsserva').disabled = attivo || !stato.collegato;
+}
+async function cercaDatiMotore() {
+  if (!elm || esplorazione) return;
+  const k = $('espIntervallo').value, d = datiEsp(), totale = totaleIntervallo(k);
+  let da = d.progresso[k] || 0;
+  if (da >= totale) { if (!confirm('Questo intervallo è già stato cercato tutto. Ricominciare da capo?')) return; da = 0; }
+  else if (da > 0 && !confirm('Riprendo la ricerca dal ' + Math.round(da / totale * 100) + ' % (dato ' + (INTERVALLI[k].pezzi[0][0] + da).toString(16).toUpperCase() + '). OK?')) da = 0;
+  const esp = esplorazione = new Esploratore(elm);
+  pulsantiEsp(true);
+  const st = $('espStato');
+  try {
+    await sospendi(async () => {
+      await elm.indirizza('fisico');
+      const r = await esp.cerca(k, da, d.trovati, (i, tot) => {
+        st.textContent = 'Cerco… ' + Math.round(i / tot * 100) + ' % — dati trovati: ' + Object.keys(d.trovati).length;
+        d.progresso[k] = i;
+        if (i % 128 === 0) salvaEsp(d);
+      });
+      d.progresso[k] = r.prossimo;
+      Object.assign(d.altri, r.altri);
+    });
+    salvaEsp(d);
+    const protetti = Object.values(d.altri).filter(c => c === 0x33).length;
+    st.textContent = (esp.annullato ? 'Ricerca fermata (puoi riprenderla). ' : 'Ricerca finita. ') + 'Dati trovati: ' + Object.keys(d.trovati).length +
+      (protetti ? ' — protetti (non leggibili): ' + protetti : '') + '. Ora premi «Osserva» con il motore acceso.';
+  } catch (e) {
+    salvaEsp(d);
+    st.textContent = 'Ricerca interrotta: ' + testoErrore(e);
+  } finally {
+    esplorazione = null; pulsantiEsp(false); disegnaEsploratore();
+  }
+}
+async function osservaDatiMotore() {
+  if (!elm || esplorazione) return;
+  const d = datiEsp();
+  const dids = Object.keys(d.trovati).filter(x => d.trovati[x].byte.length <= 8 && !testoLeggibile(d.trovati[x].byte)).sort().slice(0, 80);
+  if (!dids.length) { alert('Prima premi «Cerca i dati»: non ho ancora trovato dati da osservare.'); return; }
+  const esp = esplorazione = new Esploratore(elm);
+  pulsantiEsp(true);
+  campioniEsp = [];
+  const st = $('espStato');
+  const noti = NOTI_ESP.filter(([p]) => stato.supportati.has(p));
+  try {
+    await sospendi(async () => {
+      await elm.indirizza('fisico');
+      await elm.comando('ATST32').catch(() => {});
+      while (!esp.annullato && stato.collegato) {
+        const c = { t: Date.now(), noti: {}, did: {} };
+        const multi = stato.can && imp.veloce ? await leggiByteMultipli(elm, noti.slice(0, 6).map(x => x[0])).catch(() => null) : null;
+        for (const [p] of noti) {
+          const b = multi && multi[p] ? multi[p] : (multi ? null : await leggiByte(elm, p).catch(() => null));
+          if (b) c.noti[p] = PID[p].f(b);
+        }
+        for (const did of dids) {
+          if (esp.annullato) break;
+          const r = await esp.leggiDID(did);
+          if (r && r.byte) c.did[did] = r.byte;
+        }
+        campioniEsp.push(c);
+        if (campioniEsp.length > 300) campioniEsp.shift();
+        riassuntoEsp = riassumiOsservazione(campioniEsp, noti);
+        const cambiano = Object.values(riassuntoEsp).filter(x => x.cambi > 0).length;
+        st.textContent = '👁 Osservo ' + dids.length + ' dati — giri ' + (c.noti['0C'] != null ? Math.round(c.noti['0C']) : '–') + ' — letture: ' + campioniEsp.length + ' — dati che cambiano: ' + cambiano;
+        disegnaEsploratore();
+      }
+    });
+  } catch (e) {
+    st.textContent = 'Osservazione interrotta: ' + testoErrore(e);
+  } finally {
+    esplorazione = null; pulsantiEsp(false); disegnaEsploratore();
+  }
+}
+function valoriAttualiEsp() {
+  const d = datiEsp(), out = {};
+  for (const [did, x] of Object.entries(d.trovati)) out[did] = testoHex(x.byte);
+  for (const c of campioniEsp) for (const [did, b] of Object.entries(c.did)) out[did] = testoHex(b);
+  return out;
+}
+function fotoEsp(quale) {
+  const d = datiEsp();
+  if (!Object.keys(d.trovati).length) { alert('Prima premi «Cerca i dati».'); return; }
+  d.foto[quale] = { t: Date.now(), valori: valoriAttualiEsp(), giri: stato.valori['0C'], acqua: stato.valori['05'] };
+  salvaEsp(d);
+  $('espStato').textContent = 'Foto ' + quale + ' salvata' + (campioniEsp.length ? '' : ' (con gli ultimi valori letti: per valori freschi premi prima «Osserva»)') + '.';
+  disegnaEsploratore();
+}
+function disegnaEsploratore() {
+  const d = datiEsp(), el = $('espElenco'), conf = $('espConfronto');
+  el.textContent = ''; conf.textContent = '';
+  const { A, B } = d.foto;
+  if (A && B) {
+    const diversi = Object.keys(B.valori).filter(k => A.valori[k] != null && A.valori[k] !== B.valori[k]).sort();
+    const box = document.createElement('div'); box.className = 'codice diagnosi';
+    const b = document.createElement('b'); b.textContent = 'Foto A → Foto B: ' + diversi.length + ' dati diversi';
+    const p = document.createElement('p');
+    p.textContent = 'A ' + new Date(A.t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + ', B ' + new Date(B.t).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+    box.append(b, p);
+    const ul = document.createElement('ul'); ul.className = 'dtc-centralina';
+    for (const k of diversi.slice(0, 60)) {
+      const na = numeroDID(A.valori[k].split(' ').map(x => parseInt(x, 16))), nb = numeroDID(B.valori[k].split(' ').map(x => parseInt(x, 16)));
+      const li = document.createElement('li');
+      const c = document.createElement('b'); c.textContent = k + (d.etichette[k] ? ' ' + d.etichette[k] : '');
+      li.append(c, document.createTextNode(': ' + A.valori[k] + (na != null ? ' (' + na + ')' : '') + ' → ' + B.valori[k] + (nb != null ? ' (' + nb + ')' : '')));
+      ul.append(li);
+    }
+    box.append(ul); conf.append(box);
+  }
+  const voci = Object.entries(d.trovati);
+  if (!voci.length) { el.innerHTML = '<div class="vuoto">Nessun dato ancora: collega l\'adattatore e premi «Cerca i dati».</div>'; return; }
+  const ultimi = valoriAttualiEsp(), soloCambi = $('espSoloCambi').checked;
+  voci.sort(([a], [b]) => ((riassuntoEsp[b]?.cambi || 0) > 0) - ((riassuntoEsp[a]?.cambi || 0) > 0) || a.localeCompare(b));
+  let mostrati = 0;
+  for (const [did, x] of voci) {
+    const r = riassuntoEsp[did];
+    if (soloCambi && !(r && r.cambi > 0)) continue;
+    if (++mostrati > 200) break;
+    const byte = (ultimi[did] || testoHex(x.byte)).split(' ').map(v => parseInt(v, 16));
+    const card = document.createElement('div'); card.className = 'codice dato-esp' + (r && r.cambi > 0 ? ' cambia' : '');
+    const t = document.createElement('span'); t.className = 'tipo' + (r && r.cambi > 0 ? ' attesa' : '');
+    t.textContent = r ? (r.cambi > 0 ? 'cambia (' + r.cambi + ')' : 'fermo') : byte.length + ' byte';
+    const b = document.createElement('b'); b.textContent = 'DID ' + did;
+    const p = document.createElement('p');
+    const leggibile = testoLeggibile(byte), n = numeroDID(byte);
+    const parti = [leggibile ? '«' + leggibile + '»' : testoHex(byte) + (n != null ? ' = ' + n : '')];
+    if (r && r.cambi > 0 && r.min != null) parti.push('min ' + r.min + ', max ' + r.max);
+    if (r && r.somiglia) parti.push('somiglia a ' + r.somiglia.nome + ' (' + r.somiglia.k.toFixed(2).replace('.', ',') + ')');
+    else if (r && r.cambi > 0 && campioniEsp.length >= 8) parti.push('⭐ non somiglia ai dati noti: da guardare');
+    p.textContent = parti.join(' · ');
+    const nome = document.createElement('input'); nome.type = 'text'; nome.placeholder = 'Nome (es. fuliggine)'; nome.value = d.etichette[did] || ''; nome.className = 'etichetta-esp';
+    nome.addEventListener('change', () => { const dd = datiEsp(); if (nome.value.trim()) dd.etichette[did] = nome.value.trim(); else delete dd.etichette[did]; salvaEsp(dd); });
+    card.append(t, b, p, nome);
+    el.append(card);
+  }
+  const altri = Object.entries(d.altri);
+  if (altri.length) {
+    const q = document.createElement('p'); q.className = 'nota';
+    q.textContent = 'Altri dati che esistono ma non si leggono: ' + altri.slice(0, 30).map(([k, c]) => k + ' (' + testoNegativa(c) + ')').join(', ') + (altri.length > 30 ? '…' : '');
+    el.append(q);
+  }
+}
+async function condividiEsp() {
+  const d = datiEsp();
+  if (!Object.keys(d.trovati).length) { alert('Non ci sono ancora dati da condividere.'); return; }
+  const contenuto = JSON.stringify({
+    app: 'Lettore OBD', versione: VERSIONE, creato: new Date().toISOString(), auto: vinLetto || '', centralina: '7E0',
+    trovati: Object.fromEntries(Object.entries(d.trovati).map(([k, v]) => [k, testoHex(v.byte)])),
+    altri: Object.fromEntries(Object.entries(d.altri).map(([k, c]) => [k, testoNegativa(c)])),
+    osservazione: Object.fromEntries(Object.entries(riassuntoEsp).map(([k, r]) => [k, { cambi: r.cambi, min: r.min, max: r.max, somiglia: r.somiglia ? r.somiglia.nome + ' ' + r.somiglia.k.toFixed(2) : null }])),
+    campioni: campioniEsp.slice(-120).map(c => ({ t: c.t, noti: c.noti, did: Object.fromEntries(Object.entries(c.did).map(([k, b]) => [k, testoHex(b)])) })),
+    etichette: d.etichette, foto: d.foto
+  }, null, 1);
+  const nome = 'esploratore-motore-' + new Date().toISOString().slice(0, 10) + '.json';
+  const file = new File([contenuto], nome, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: nome }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  scarica(nome, contenuto, 'application/json');
 }
 
 /* ================= Tutte le centraline (solo lettura) ================= */
@@ -2007,6 +2189,15 @@ $('avvisoManutenzione').addEventListener('click', () => mostraScheda('manutenzio
 $('btnCancellaErrori').addEventListener('click', cancellaErrori);
 $('btnCentraline').addEventListener('click', cercaCentraline);
 $('btnRevisione').addEventListener('click', controllaRevisione);
+$('btnEspCerca').addEventListener('click', cercaDatiMotore);
+$('btnEspOsserva').addEventListener('click', osservaDatiMotore);
+$('btnEspFerma').addEventListener('click', () => { if (esplorazione) { esplorazione.annullato = true; $('espStato').textContent = 'Mi fermo…'; } });
+$('btnEspFotoA').addEventListener('click', () => fotoEsp('A'));
+$('btnEspFotoB').addEventListener('click', () => fotoEsp('B'));
+$('btnEspCondividi').addEventListener('click', condividiEsp);
+$('btnEspAzzera').addEventListener('click', () => { if (confirm('Cancellare i dati trovati, i nomi e le foto dell\'esploratore per questa auto?')) { salvaEsp(VUOTO_ESP()); campioniEsp = []; riassuntoEsp = {}; disegnaEsploratore(); } });
+$('espSoloCambi').addEventListener('change', disegnaEsploratore);
+preparaEsploratore();
 $('btnCalendario').addEventListener('click', scadenzeCalendario);
 disegnaStoricoDiagnosi();
 $('btnFermaCentraline').addEventListener('click', () => { if (scansione) { scansione.annullato = true; $('statoCentraline').textContent = 'Mi fermo…'; } });

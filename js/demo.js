@@ -1,6 +1,6 @@
 // Adattatore simulato per «Prova senza auto»: risponde come un ELM327 su CAN 11 bit.
-import { registra } from './registro.js?v=3.4.2';
-import { PID } from './pid.js?v=3.4.2';
+import { registra } from './registro.js?v=3.5.0';
+import { PID } from './pid.js?v=3.5.0';
 
 const hx = (v, n = 1) => {
   v = Math.max(0, Math.round(v));
@@ -157,6 +157,7 @@ export class TrasportoDemo {
     if (cmd.startsWith('ATSH')) { this.verso = cmd.slice(4); return 'OK'; }
     if (cmd.startsWith('AT')) return 'OK';
     if (this.intestazioni) return this.rispondiCentralina(cmd);
+    if (/^22[0-9A-F]{4}$/.test(cmd)) return this.datoMotore(cmd.slice(2));
     const s = this.stato();
     const modo = cmd.slice(0, 2);
     if (modo === '01') {
@@ -232,6 +233,19 @@ export class TrasportoDemo {
       return this.messaggio(c.risposta, b);
     }
     return no(0x11);
+  }
+  // Dati «della casa» inventati della centralina motore (servizio 22), per provare l'esploratore.
+  datoMotore(did) {
+    const s = this.stato();
+    const fuliggine = 12 + ((Date.now() - this.inizio) / 1000) * 0.02;   // grammi, sale piano
+    const dati = {
+      '0110': hx(s.giri, 2), '0112': hx(s.acqua + 40), '0118': hx(s.v), '0121': hx(fuliggine * 100, 2),
+      '0122': hx((this.tempDPF() + 40) * 10, 2), '0130': hx(s.carico * 2.55), '0150': [0x00, 0x01],
+      '0200': ascii('6079010100'), '0333': [0x12, 0x34, 0x56]
+    };
+    if (did === '0300') return '7F 22 33';
+    const b = dati[did];
+    return b ? this.risposta([0x62, parseInt(did.slice(0, 2), 16), parseInt(did.slice(2), 16), ...b]) : '7F 22 31';
   }
   // Messaggio CAN come lo mostra l'ELM327 con ATH1: singolo oppure primo e successivi (ISO-TP).
   messaggio(id, byte) {

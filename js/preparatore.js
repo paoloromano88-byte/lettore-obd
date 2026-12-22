@@ -1,6 +1,6 @@
 // Registrazione veloce per il preparatore: i dati importanti del motore il più spesso possibile,
 // da esportare in CSV (pressione turbo, anticipo, miscela, temperature…).
-import { PID } from './pid.js?v=3.4.2';
+import { PID } from './pid.js?v=3.5.0';
 
 export const PID_PREPARATORE = ['0C', '0D', '0B', '11', '49', '04', '0E', '10', '0F', '06', '07', '44', '23', '22', '0A', '70', '73', '62', '63', '05', '5C', '33'];
 export const PID_ESSENZIALI = ['0C', '0D', '0B', '11', '0E', '04', '10'];

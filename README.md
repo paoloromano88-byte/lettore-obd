@@ -25,6 +25,7 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 - **Libretto di manutenzione**: scadenze a data e/o a km (tagliando, revisione, bollo, assicurazione, gomme…), storico con costi, avviso all'apertura, **scadenze nel Calendario dell'iPhone** (file .ics con promemoria); km dal contachilometri dell'auto o inseriti a mano.
 - **Allarmi** (acqua, olio, giri, batteria, velocità) con suono e voce.
 - **HUD** da riflettere sul parabrezza, **Terminale** per i comandi diretti.
+- **Esploratore della centralina motore** (nel Terminale): cerca i dati «della casa» con la sola lettura UDS 22, osserva quali cambiano, li confronta con i dati noti, foto A/B e file da condividere.
 - Lettura veloce (più PID per richiesta su CAN, con ripiego automatico), ricollegamento automatico, tema chiaro/scuro, funzionamento offline.
 - **Prova senza auto**: simulatore completo.
 
@@ -33,7 +34,7 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 `app.js` (interfaccia e logica), `elm.js` (dialogo ELM327 e servizi OBD), `pid.js` (tabella PID), `dtc.js` (codici errore),
 `vin.js` (telaio), `trasporti.js` (Bluetooth e USB), `demo.js` (simulatore), `archivio.js` (viaggi in IndexedDB), `grafico.js`, `registro.js`,
 `mappa.js` (mappa dei viaggi), `referto.js` (PDF), `manutenzione.js` (libretto), `profili.js` (più auto), `rifornimenti.js`, `statistiche.js`,
-`salute.js` (controlli e test batteria), `guida.js` (punteggio), `consigli.js` (consigli sui codici), `preparatore.js` (registrazione e confronto), `navigatore.js` (mappa dal vivo e navigatore), `centraline.js` (ricerca e lettura di tutte le centraline), `controlli.js` (revisione, storico diagnosi, batteria, calendario), `dpf.js` (rigenerazione del filtro antiparticolato).
+`salute.js` (controlli e test batteria), `guida.js` (punteggio), `consigli.js` (consigli sui codici), `preparatore.js` (registrazione e confronto), `navigatore.js` (mappa dal vivo e navigatore), `centraline.js` (ricerca e lettura di tutte le centraline), `controlli.js` (revisione, storico diagnosi, batteria, calendario), `dpf.js` (rigenerazione del filtro antiparticolato), `esploratore.js` (dati della casa della centralina motore).
 Librerie incluse in `lib/` (con le loro licenze): Leaflet 1.9.4 e jsPDF 2.5.2.
 
 Servizi esterni usati solo dalla mappa: tessere OpenStreetMap, Esri (satellite) e CARTO (notte), ricerca Nominatim, percorsi OSRM, luoghi Overpass.

@@ -1,5 +1,5 @@
 // Collegamento fisico con l'adattatore: Bluetooth LE (Web Bluetooth) o USB (Web Serial).
-import { registra, testoErrore } from './registro.js?v=3.4.2';
+import { registra, testoErrore } from './registro.js?v=3.5.0';
 
 // Servizi usati dagli adattatori ELM327 BLE più diffusi (UUID completi: Bluefy non accetta le forme brevi).
 const breve = n => '0000' + n + '-0000-1000-8000-00805f9b34fb';

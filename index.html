@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icona-192.png">
-<link rel="stylesheet" href="stile.css?v=3.4.2">
+<link rel="stylesheet" href="stile.css?v=3.5.0">
 <script>
   // Tema prima del disegno, per non vedere il lampo di colore sbagliato.
   try { var g = JSON.parse(localStorage.getItem('obd-globali') || 'null') || JSON.parse(localStorage.getItem('obd-impostazioni') || '{}'); if (g.tema === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
@@ -329,6 +329,31 @@
   </div>
   <label class="nota" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="registroLetture"> Mostra anche le letture continue del cruscotto</label>
   <p class="nota">Qui c'è la conversazione con l'adattatore: se qualcosa non funziona, copiala e mandala a chi ti assiste. I comandi che iniziano con AT parlano con l'adattatore, gli altri con l'auto.</p>
+
+  <h2>Esploratore della centralina motore</h2>
+  <div class="riquadro" style="min-height:0">
+    <p style="margin:0 0 8px">Cerca i dati «della casa» che la centralina motore dà oltre a quelli standard (per esempio fuliggine o temperatura del filtro antiparticolato) e ti mostra <b>quali cambiano</b> mentre il motore gira. È <b>solo lettura</b>: usa unicamente la richiesta «leggi dato» (UDS 22).</p>
+    <p class="nota" style="margin-top:0"><b>1.</b> Auto ferma, motore al minimo (o quadro acceso): scegli l'intervallo e premi «Cerca i dati». <b>2.</b> Premi «Osserva» e lascia girare il motore, poi guida o accelera da fermo: i dati che cambiano salgono in cima. <b>3.</b> «Foto A» e «Foto B» in due momenti diversi (motore freddo e caldo, prima e dopo una rigenerazione) mostrano cosa è cambiato. <b>4.</b> «Condividi» crea un file da mandare a chi ti aiuta a capire i dati.</p>
+    <div class="pulsanti" style="margin:0">
+      <select id="espIntervallo" style="flex:1;min-width:0"></select>
+    </div>
+    <div class="pulsanti" style="margin:8px 0 0">
+      <button class="primario" id="btnEspCerca" disabled>🔎 Cerca i dati</button>
+      <button id="btnEspOsserva" disabled>👁 Osserva</button>
+      <button id="btnEspFerma" hidden>Ferma</button>
+    </div>
+    <div class="pulsanti" style="margin:8px 0 0">
+      <button class="piccolo" id="btnEspFotoA">📷 Foto A</button>
+      <button class="piccolo" id="btnEspFotoB">📷 Foto B</button>
+      <button class="piccolo" id="btnEspCondividi">Condividi</button>
+      <button class="piccolo" id="btnEspAzzera">Azzera</button>
+    </div>
+    <div id="espStato" class="nota"></div>
+    <label class="nota" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="espSoloCambi"> Mostra solo i dati che cambiano</label>
+  </div>
+  <div id="espConfronto"></div>
+  <div class="elenco" id="espElenco"></div>
+  <p class="nota">Durante la ricerca e l'osservazione il cruscotto si ferma: l'adattatore fa una cosa alla volta. I numeri sono i byte grezzi: il significato (unità e scala) non è pubblicato da Mercedes e va capito confrontandoli. Scrivi un nome nella casella di un dato quando hai capito cos'è.</p>
 </section>
 
 <!-- IMPOSTAZIONI -->
@@ -420,6 +445,6 @@
   I dati arrivano dalla centralina dell'auto e le stime (consumo, potenza, prestazioni) sono indicative.
 </footer>
 
-<script type="module" src="js/app.js?v=3.4.2"></script>
+<script type="module" src="js/app.js?v=3.5.0"></script>
 </body>
 </html>

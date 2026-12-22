@@ -202,3 +202,9 @@ ul.dtc-centralina li.attivo b { color: var(--errore); }
 .codice.confronto.nuovo { border-color: var(--errore); }
 .codice.confronto > b, .codice.diagnosi > b { font-family: inherit; }
 .codice.diagnosi p { margin: 4px 0 0; }
+
+/* Esploratore */
+.dato-esp > b { font-family: ui-monospace, Menlo, monospace; }
+.dato-esp.cambia { border-color: var(--attenzione); }
+.dato-esp p { margin: 4px 0; word-break: break-word; }
+.etichetta-esp { width: 100%; margin-top: 4px; font: inherit; font-size: 14px; padding: 6px 8px; text-transform: none; }
