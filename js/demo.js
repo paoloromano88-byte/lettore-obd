@@ -1,6 +1,6 @@
 // Adattatore simulato per «Prova senza auto»: risponde come un ELM327 su CAN 11 bit.
-import { registra } from './registro.js?v=3.5.0';
-import { PID } from './pid.js?v=3.5.0';
+import { registra } from './registro.js?v=3.5.1';
+import { PID } from './pid.js?v=3.5.1';
 
 const hx = (v, n = 1) => {
   v = Math.max(0, Math.round(v));
@@ -240,10 +240,21 @@ export class TrasportoDemo {
     const fuliggine = 12 + ((Date.now() - this.inizio) / 1000) * 0.02;   // grammi, sale piano
     const dati = {
       '0110': hx(s.giri, 2), '0112': hx(s.acqua + 40), '0118': hx(s.v), '0121': hx(fuliggine * 100, 2),
-      '0122': hx((this.tempDPF() + 40) * 10, 2), '0130': hx(s.carico * 2.55), '0150': [0x00, 0x01],
+      '0122': hx((this.tempDPF() + 273.15) * 10, 2), '0130': hx(s.carico * 2.55), '0150': [0x00, 0x01],
       '0200': ascii('6079010100'), '0333': [0x12, 0x34, 0x56]
     };
     if (did === '0300') return '7F 22 33';
+    const n = parseInt(did, 16);
+    if ((n & 0x1F) === 0) {
+      // Elenco dei dati disponibili, come fanno le centraline vere.
+      const chiavi = Object.keys(dati).map(k => parseInt(k, 16));
+      if (chiavi.some(k => k > n && k <= n + 32) || n === 0x0100) {
+        let m = 0;
+        for (let i = 1; i <= 31; i++) if (chiavi.includes(n + i)) m += 2 ** (32 - i);
+        if (chiavi.some(k => k > n + 32)) m += 1;
+        return this.risposta([0x62, n >> 8, n & 255, ...hx(m, 4)]);
+      }
+    }
     const b = dati[did];
     return b ? this.risposta([0x62, parseInt(did.slice(0, 2), 16), parseInt(did.slice(2), 16), ...b]) : '7F 22 31';
   }

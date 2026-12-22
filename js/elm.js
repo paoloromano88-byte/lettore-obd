@@ -1,7 +1,7 @@
 // Dialogo con l'ELM327 e lettura dei servizi OBD-II.
-import { registra } from './registro.js?v=3.5.0';
-import { PID } from './pid.js?v=3.5.0';
-import { decodificaDTC } from './dtc.js?v=3.5.0';
+import { registra } from './registro.js?v=3.5.1';
+import { PID } from './pid.js?v=3.5.1';
+import { decodificaDTC } from './dtc.js?v=3.5.1';
 
 export class ELM {
   constructor(trasporto) {
