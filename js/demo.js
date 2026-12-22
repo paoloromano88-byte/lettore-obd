@@ -1,6 +1,6 @@
 // Adattatore simulato per «Prova senza auto»: risponde come un ELM327 su CAN 11 bit.
-import { registra } from './registro.js?v=3.3.3';
-import { PID } from './pid.js?v=3.3.3';
+import { registra } from './registro.js?v=3.4.0';
+import { PID } from './pid.js?v=3.4.0';
 
 const hx = (v, n = 1) => {
   v = Math.max(0, Math.round(v));
@@ -32,6 +32,18 @@ export class TrasportoDemo {
     this.km = 87654.3;
     this.ultimo = Date.now();
     this.passo = '';
+  }
+  // Prova del filtro antiparticolato: temperatura che sale come in una rigenerazione e poi scende.
+  simulaRigenerazione(durataMs = 40000) {
+    ['7A', '7C'].forEach(p => { if (!this.supportati.includes(p)) this.supportati.push(p); });
+    this.rigenerazione = { inizio: Date.now(), fine: Date.now() + durataMs };
+  }
+  tempDPF() {
+    const r = this.rigenerazione;
+    if (!r) return 260;
+    const ora = Date.now();
+    if (ora < r.fine) return Math.min(620, 260 + (ora - r.inizio) / 20);
+    return Math.max(260, 620 - (ora - r.fine) / 15);
   }
   // Test della batteria: simula un avviamento 2,5 s dopo la richiesta.
   simulaAvviamento() { this.avvio = Date.now() + 2500; }
@@ -105,6 +117,8 @@ export class TrasportoDemo {
       case '51': return [1];
       case '5C': return hx(s.olio + 40);
       case 'A6': return hx(this.km * 10, 4);
+      case '7C': return [0x01, ...hx((this.tempDPF() + 40) * 10, 2), 0, 0, 0, 0, 0, 0];
+      case '7A': return [0x01, ...hx((this.rigenerazione ? 0.9 : 1.6) * 100, 2), 0, 0, 0, 0];
       default: return null;
     }
   }

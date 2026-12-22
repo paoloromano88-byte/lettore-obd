@@ -112,6 +112,7 @@ def('6F', 'Pressione ingresso compressore turbo', 'kPa', 3, b => b[1]);
 def('70', 'Pressione di sovralimentazione richiesta', 'kPa', 10, b => w(b.slice(1)) / 32, 0);
 def('73', 'Pressione gas di scarico', 'kPa', 5, b => w(b.slice(1)) / 100, 1);
 def('7C', 'Temperatura filtro antiparticolato', '°C', 9, b => w(b.slice(1)) / 10 - 40);
+def('78', 'Temperatura gas di scarico (sensore 1)', '°C', 9, b => w(b.slice(1)) / 10 - 40);
 def('7A', 'Pressione differenziale DPF (banco 1)', 'kPa', 7, b => s16(w(b.slice(1))) / 100, 2);
 def('7F', 'Tempo motore acceso totale', 'h', 13, b => ((b[1] << 24 >>> 0) + (b[2] << 16) + (b[3] << 8) + b[4]) / 3600, 0);
 def('8E', 'Coppia di attrito motore', '%', 1, b => b[0] - 125);

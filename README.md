@@ -11,6 +11,7 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 - **Tutte le centraline** (auto con CAN, per esempio Mercedes Classe A W176): cerca le centraline che rispondono (cambio, ABS, airbag, quadro, clima…) e ne legge nome, codici ricambio, versioni e codici di errore con i servizi standard UDS e KWP2000. Solo lettura: nessuna cancellazione, codifica o comando.
 - **Pronta per la revisione?**: spia, errori, test di autodiagnosi, km dalla cancellazione dei codici e batteria, con un verdetto (pronta, quasi, non ancora).
 - **Storico delle diagnosi**: ogni lettura degli errori resta salvata e l'app segnala gli errori nuovi o spariti rispetto alla volta prima.
+- **Filtro antiparticolato (diesel)**: avviso a schermo e a voce quando parte la rigenerazione e quando finisce, rigenerazioni interrotte, km medi tra due (serve la temperatura del filtro o dei gas di scarico).
 - **Andamento della batteria**: tensione a riposo salvata a ogni collegamento a motore spento, grafico nelle settimane e avviso se cala.
 - **Salute di motore e batteria**: batteria a riposo, ricarica dell'alternatore, miscela, termostato, minimo; **test della batteria all'avviamento**.
 - **Auto**: telaio (VIN) decodificato, test di autodiagnosi per la revisione, contatori (km dalla cancellazione codici, contachilometri), dati della centralina.
@@ -32,7 +33,7 @@ Bluetooth LE (su iPhone con l'app **Bluefy**, su Android/computer con Chrome o E
 `app.js` (interfaccia e logica), `elm.js` (dialogo ELM327 e servizi OBD), `pid.js` (tabella PID), `dtc.js` (codici errore),
 `vin.js` (telaio), `trasporti.js` (Bluetooth e USB), `demo.js` (simulatore), `archivio.js` (viaggi in IndexedDB), `grafico.js`, `registro.js`,
 `mappa.js` (mappa dei viaggi), `referto.js` (PDF), `manutenzione.js` (libretto), `profili.js` (più auto), `rifornimenti.js`, `statistiche.js`,
-`salute.js` (controlli e test batteria), `guida.js` (punteggio), `consigli.js` (consigli sui codici), `preparatore.js` (registrazione e confronto), `navigatore.js` (mappa dal vivo e navigatore), `centraline.js` (ricerca e lettura di tutte le centraline), `controlli.js` (revisione, storico diagnosi, batteria, calendario).
+`salute.js` (controlli e test batteria), `guida.js` (punteggio), `consigli.js` (consigli sui codici), `preparatore.js` (registrazione e confronto), `navigatore.js` (mappa dal vivo e navigatore), `centraline.js` (ricerca e lettura di tutte le centraline), `controlli.js` (revisione, storico diagnosi, batteria, calendario), `dpf.js` (rigenerazione del filtro antiparticolato).
 Librerie incluse in `lib/` (con le loro licenze): Leaflet 1.9.4 e jsPDF 2.5.2.
 
 Servizi esterni usati solo dalla mappa: tessere OpenStreetMap, Esri (satellite) e CARTO (notte), ricerca Nominatim, percorsi OSRM, luoghi Overpass.

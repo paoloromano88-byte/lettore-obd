@@ -1,39 +1,40 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.3.3';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.3.3';
-import { descriviDTC } from './dtc.js?v=3.3.3';
-import { decodificaVIN } from './vin.js?v=3.3.3';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.3.3';
-import { TrasportoDemo } from './demo.js?v=3.3.3';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.4.0';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.4.0';
+import { descriviDTC } from './dtc.js?v=3.4.0';
+import { decodificaVIN } from './vin.js?v=3.4.0';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.4.0';
+import { TrasportoDemo } from './demo.js?v=3.4.0';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js?v=3.3.3';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.3.3';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.3.3';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.3.3';
-import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.3.3';
+} from './elm.js?v=3.4.0';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.4.0';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.4.0';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.4.0';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.4.0';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js?v=3.3.3';
+} from './manutenzione.js?v=3.4.0';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js?v=3.3.3';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.3.3';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.3.3';
-import { disegnaStatistiche } from './statistiche.js?v=3.3.3';
-import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.3.3';
-import { punteggioGuida } from './guida.js?v=3.3.3';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.3.3';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.3.3';
-import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.3.3';
+} from './profili.js?v=3.4.0';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.4.0';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.4.0';
+import { disegnaStatistiche } from './statistiche.js?v=3.4.0';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.4.0';
+import { punteggioGuida } from './guida.js?v=3.4.0';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.4.0';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.4.0';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.4.0';
+import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.4.0';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js?v=3.3.3';
+} from './controlli.js?v=3.4.0';
 
-export const VERSIONE = '3.3.3';
+export const VERSIONE = '3.4.0';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -177,7 +178,7 @@ function mostraScheda(nome) {
   if (nome === 'manutenzione') disegnaManutenzione();
   if (nome === 'pieni') disegnaPieni();
   if (nome === 'viaggi') disegnaParcheggio();
-  if (nome === 'auto') { disegnaSalute(); disegnaTrendBatteria(); }
+  if (nome === 'auto') { disegnaSalute(); disegnaTrendBatteria(); disegnaDPF(); }
   if (nome === 'mappa') apriMappa();
   disegna();
 }
@@ -263,6 +264,7 @@ function chiudi(testo, tipo) {
   if (t) { try { t.disconnetti(); } catch (e) { /* già chiuso */ } }
   chiudiViaggio();
   fermaGPS();
+  if (dpf.scollegato()) salvaDPF('interrotta');
   if (registrazione && registrazione.attiva) { registrazione.ferma(); aggiornaVistaRegistrazione(); }
   aggiornaPulsanti();
   impostaStato(testo || 'Non collegato', tipo || '');
@@ -312,6 +314,9 @@ function pidDaLeggere() {
   ['consumoOra', 'consumoIst', 'autonomia'].forEach(id => ids.add(id));
   if (hudAperto) ['05', 'consumoIst'].forEach(id => ids.add(id));
   ['06', '07', '05'].forEach(id => ids.add(id));  // salute del motore
+  const fonteDPF = fonteTemperatura(stato.supportati);
+  if (fonteDPF) ids.add(fonteDPF.pid);
+  if (stato.supportati.has('7A')) ids.add('7A');
   if (registrazione && registrazione.attiva) registrazione.pids.forEach(id => ids.add(id));
   const pids = [];
   for (const id of ids) {
@@ -441,6 +446,7 @@ function dopoLettura() {
   controllaAllarmi();
   salute.aggiorna(stato.valori, stato.batteria);
   controllaSalute();
+  controllaDPF();
   if (registrazione && registrazione.attiva) {
     registrazione.aggiungi(stato.valori, stato.aggiornato, {
       turbo: CALCOLATI.turbo.valore(), potenza: CALCOLATI.potenza.valore(), batteria: stato.batteria
@@ -830,6 +836,79 @@ function disegnaTrendBatteria() {
 }
 const coloreTemaSicuro = nome => getComputedStyle(document.documentElement).getPropertyValue(nome).trim() || '#888';
 
+/* ================= Filtro antiparticolato ================= */
+const CHIAVE_DPF = chiaveAuto('obd-dpf');
+let eventiDPFdemo = [];
+function eventiDPF() {
+  if (trasporto && trasporto.tipo === 'demo') return eventiDPFdemo;
+  try { return JSON.parse(localStorage.getItem(CHIAVE_DPF)) || []; } catch (e) { return []; }
+}
+const dpf = new MonitorDPF(eventiDPF());
+let dpfDemo = null;
+function valoreFresco(pid) { return stato.valori[pid] != null && Date.now() - (stato.aggiornato[pid] || 0) < 6000 ? stato.valori[pid] : null; }
+function controllaDPF() {
+  const demo = trasporto && trasporto.tipo === 'demo';
+  if (demo !== dpfDemo) { dpfDemo = demo; dpf.eventi = eventiDPF(); }
+  const fonte = fonteTemperatura(stato.supportati);
+  const esito = dpf.aggiorna({ temp: fonte ? valoreFresco(fonte.pid) : null, pressione: valoreFresco('7A'), giri: valoreFresco('0C'), km: datiManutenzione().km });
+  if (esito) salvaDPF(esito);
+  const av = $('avvisoDPF');
+  if (dpf.attiva) {
+    const min = Math.floor((Date.now() - dpf.attiva.inizio) / 60000);
+    av.className = 'avviso'; av.hidden = false;
+    av.textContent = '🔥 Rigenerazione del filtro antiparticolato in corso da ' + min + ' min (' + Math.round(dpf.ultimaTemp) + ' °C): se puoi, non spegnere il motore e continua a guidare.';
+  } else if (!av.dataset.fine) av.hidden = true;
+  if (schedaAttiva === 'auto' && stato.giro % 3 === 0) disegnaDPF();
+}
+function voceImportante(testo) {
+  if (!(imp.voce || imp.voceNav) || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance(testo); u.lang = 'it-IT'; speechSynthesis.speak(u); } catch (e) { /* niente */ }
+}
+function salvaDPF(esito) {
+  if (esito !== 'inizio') {
+    if (trasporto && trasporto.tipo === 'demo') eventiDPFdemo = dpf.eventi; else localStorage.setItem(CHIAVE_DPF, JSON.stringify(dpf.eventi));
+  }
+  const av = $('avvisoDPF');
+  registra('Filtro antiparticolato: rigenerazione ' + ({ inizio: 'iniziata', fine: 'finita', interrotta: 'interrotta' })[esito]);
+  if (esito === 'inizio') {
+    delete av.dataset.fine;
+    suona(600, 0.3);
+    voceImportante('Rigenerazione del filtro antiparticolato in corso. Se puoi, non spegnere il motore e continua a guidare per una decina di minuti.');
+  } else {
+    const u = dpf.ultimo, min = Math.max(1, Math.round(u.durataS / 60));
+    av.dataset.fine = '1'; av.hidden = false;
+    av.className = 'avviso ' + (esito === 'fine' ? 'blu' : 'rosso');
+    av.textContent = esito === 'fine' ? '✅ Rigenerazione del filtro finita (' + min + ' min, massimo ' + u.tMax + ' °C). Ora puoi spegnere quando vuoi.'
+      : '⚠️ Rigenerazione interrotta dopo ' + min + ' min: alla prossima occasione fai almeno 15 minuti di strada scorrevole.';
+    if (esito === 'fine') voceImportante('Rigenerazione del filtro finita.');
+    clearTimeout(av._timer); av._timer = setTimeout(() => { delete av.dataset.fine; if (!dpf.attiva) av.hidden = true; }, 20000);
+  }
+  if (schedaAttiva === 'auto') disegnaDPF();
+}
+function disegnaDPF() {
+  const st = $('statoDPF'), el = $('elencoDPF');
+  const fonte = stato.collegato ? fonteTemperatura(stato.supportati) : null;
+  const righe = [];
+  if (stato.collegato && !fonte) righe.push('❔ La tua auto non fornisce la temperatura del filtro né dei gas di scarico con i comandi standard: la rigenerazione non si può riconoscere.');
+  if (fonte) {
+    const t = valoreFresco(fonte.pid), pr = valoreFresco('7A');
+    righe.push((dpf.attiva ? '🔥 Rigenerazione in corso' : '✅ Nessuna rigenerazione adesso') + (t != null ? ' — ' + fonte.nome + ' ' + Math.round(t) + ' °C' : '') +
+      (pr != null ? ', pressione differenziale ' + formato(pr, 2) + ' kPa' : '') + '.');
+  }
+  const ev = eventiDPF(), r = riepilogoDPF(ev);
+  righe.push((r.livello === 'attenzione' ? '⚠️ ' : '') + r.testo);
+  st.textContent = righe.join(' ');
+  st.style.color = r.livello === 'attenzione' ? 'var(--attenzione)' : '';
+  el.textContent = '';
+  for (const e of ev.slice(-8).reverse()) {
+    const d = document.createElement('div'); d.className = 'codice diagnosi';
+    const t = document.createElement('span'); t.className = 'tipo' + (e.interrotta ? ' permanente' : ' ok'); t.textContent = e.interrotta ? 'interrotta' : 'completata';
+    const b = document.createElement('b'); b.textContent = new Date(e.inizio).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' });
+    const p = document.createElement('p'); p.textContent = Math.max(1, Math.round(e.durataS / 60)) + ' min · massimo ' + e.tMax + ' °C' + (e.km != null ? ' · a ' + formato(e.km) + ' km' : '');
+    d.append(t, b, p); el.append(d);
+  }
+}
+
 /* ================= Scadenze nel Calendario ================= */
 async function scadenzeCalendario() {
   const man = datiManutenzione(), nome = autoAttiva().nome;
@@ -996,6 +1075,7 @@ async function creaReferto() {
     }
     if (ultimaRevisione) sezioni.push({ titolo: 'Pronta per la revisione? ' + ultimaRevisione.titolo.replace(/^\S+\s/, ''),
       righe: ultimaRevisione.voci.map(v => [v.titolo, ({ ok: 'OK', attenzione: 'ATTENZIONE', problema: 'PROBLEMA' })[v.livello] + ' - ' + v.testo]) });
+    { const ev = eventiDPF(); if (ev.length) sezioni.push({ titolo: 'Filtro antiparticolato', testo: riepilogoDPF(ev).testo + ' Rigenerazioni registrate: ' + ev.length + '.' }); }
     { const a = analisiBatteria(misureBatteria()); if (a.misure) sezioni.push({ titolo: 'Andamento della batteria a riposo', testo: a.testo + ' Misure salvate: ' + a.misure + '.' }); }
     if (ultimeCentraline && ultimeCentraline.centraline.length) {
       for (const c of ultimeCentraline.centraline) {

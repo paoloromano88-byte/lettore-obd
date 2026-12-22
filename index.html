@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icona-192.png">
-<link rel="stylesheet" href="stile.css?v=3.3.3">
+<link rel="stylesheet" href="stile.css?v=3.4.0">
 <script>
   // Tema prima del disegno, per non vedere il lampo di colore sbagliato.
   try { var g = JSON.parse(localStorage.getItem('obd-globali') || 'null') || JSON.parse(localStorage.getItem('obd-impostazioni') || '{}'); if (g.tema === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
@@ -27,6 +27,7 @@
 
 <div id="avvisoBrowser" class="avviso rosso" hidden></div>
 <div id="avvisoAuto" class="avviso blu" hidden></div>
+<div id="avvisoDPF" class="avviso" hidden></div>
 <div id="avvisoManutenzione" class="avviso" hidden style="cursor:pointer"></div>
 <div id="avvisoAggiornamento" class="avviso blu" hidden>È disponibile una versione nuova. <button class="piccolo" id="btnAggiorna">Aggiorna ora</button></div>
 
@@ -175,6 +176,12 @@
     <div class="pulsanti" style="margin:0"><button class="primario" id="btnTestBatteria" disabled>Avvia test</button></div>
     <div id="esitoBatteria" class="nota"></div>
     <canvas id="graficoBatteria" style="width:100%;height:130px;display:none;margin-top:8px"></canvas>
+  </div>
+  <h2>Filtro antiparticolato (DPF)</h2>
+  <div class="riquadro" style="min-height:0">
+    <div id="statoDPF" class="nota" style="margin-top:0">Collega l'adattatore.</div>
+    <div class="elenco" id="elencoDPF"></div>
+    <p class="nota">Nei diesel il filtro si pulisce da solo bruciando la fuliggine a 550–650 °C: è la <b>rigenerazione</b>, dura 10–20 minuti. Se spegni il motore a metà, il filtro resta sporco e la volta dopo deve ricominciare; se succede spesso si intasa. Quando vedi l'avviso, se puoi continua a guidare a velocità costante. L'app la riconosce dalla temperatura del filtro o dei gas di scarico, se l'auto la fornisce.</p>
   </div>
   <h2>Andamento della batteria</h2>
   <div class="riquadro" style="min-height:0">
@@ -413,6 +420,6 @@
   I dati arrivano dalla centralina dell'auto e le stime (consumo, potenza, prestazioni) sono indicative.
 </footer>
 
-<script type="module" src="js/app.js?v=3.3.3"></script>
+<script type="module" src="js/app.js?v=3.4.0"></script>
 </body>
 </html>
