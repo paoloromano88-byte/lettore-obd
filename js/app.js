@@ -1,40 +1,40 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.4.1';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.4.1';
-import { descriviDTC } from './dtc.js?v=3.4.1';
-import { decodificaVIN } from './vin.js?v=3.4.1';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.4.1';
-import { TrasportoDemo } from './demo.js?v=3.4.1';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.4.2';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.4.2';
+import { descriviDTC } from './dtc.js?v=3.4.2';
+import { decodificaVIN } from './vin.js?v=3.4.2';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.4.2';
+import { TrasportoDemo } from './demo.js?v=3.4.2';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js?v=3.4.1';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.4.1';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.4.1';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.4.1';
-import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.4.1';
+} from './elm.js?v=3.4.2';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.4.2';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.4.2';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.4.2';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.4.2';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js?v=3.4.1';
+} from './manutenzione.js?v=3.4.2';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js?v=3.4.1';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.4.1';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.4.1';
-import { disegnaStatistiche } from './statistiche.js?v=3.4.1';
-import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.4.1';
-import { punteggioGuida } from './guida.js?v=3.4.1';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.4.1';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.4.1';
-import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.4.1';
-import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.4.1';
+} from './profili.js?v=3.4.2';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.4.2';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.4.2';
+import { disegnaStatistiche } from './statistiche.js?v=3.4.2';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.4.2';
+import { punteggioGuida } from './guida.js?v=3.4.2';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.4.2';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.4.2';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.4.2';
+import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.4.2';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js?v=3.4.1';
+} from './controlli.js?v=3.4.2';
 
-export const VERSIONE = '3.4.1';
+export const VERSIONE = '3.4.2';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -208,6 +208,17 @@ async function collega(tipo) {
     avviaLettura();
     setTimeout(() => leggiInfoAuto(true), 1500);
   } catch (e) {
+    if (e && e.soloBatteria) {
+      chiudi('Quadro spento: misurata la batteria', '');
+      const prima = misureBatteria(), dopo = aggiungiMisuraBatteria(prima, e.soloBatteria, Date.now(), 'spento');
+      if (dopo !== prima) localStorage.setItem(CHIAVE_BATTERIA, JSON.stringify(dopo));
+      registra('Batteria a quadro spento: ' + e.soloBatteria.toFixed(2) + ' V');
+      const a = analisiBatteria(dopo);
+      if (schedaAttiva === 'auto') disegnaTrendBatteria();
+      alert('🔋 Il quadro è spento: ho misurato solo la batteria.\n\n' + e.soloBatteria.toFixed(2).replace('.', ',') + ' V a riposo. ' + a.testo +
+        '\n\nPer leggere i dati dell\'auto accendi il quadro e premi di nuovo «Collega».');
+      return;
+    }
     const passo = t && t.passo ? ' (durante: ' + t.passo + ')' : '';
     registra('Errore' + passo + ': ' + testoErrore(e));
     const annullato = e && e.name === 'NotFoundError' && /cancel|annull|chooser/i.test(e.message || '');
@@ -224,9 +235,13 @@ async function inizializza() {
   for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT1']) await elm.comando(c).catch(() => {});
   await elm.comando('ATSP' + imp.protocollo).catch(() => {});
   stato.versioneAdattatore = await elm.comando('ATI').catch(() => '');
+  const rv0 = parseFloat((await elm.comando('ATRV').catch(() => '')).replace(',', '.'));
   impostaStato('Cerco la centralina…', 'lavoro');
   stato.supportati = await pidSupportati(elm);
   stato.misuraRiposo = false; stato.inizioCollegamento = Date.now();
+  if (!stato.supportati.size && rv0 > 8 && rv0 < 16 && trasporto.tipo !== 'demo') {
+    const e = new Error('Quadro spento'); e.soloBatteria = rv0; throw e;
+  }
   if (!stato.supportati.size) throw new Error("L'auto non risponde. Il quadro è acceso? L'adattatore è inserito bene? Prova a scegliere il protocollo a mano in Impostazioni.");
   const prot = await elm.comando('ATDPN').catch(() => '');
   const p = parseInt(prot.replace(/^A/i, '').trim(), 16);
@@ -813,7 +828,7 @@ function misuraBatteriaRiposo(v) {
   if (giri == null) return;
   stato.misuraRiposo = true;
   if (giri > 100) return;
-  const prima = misureBatteria(), dopo = aggiungiMisuraBatteria(prima, v);
+  const prima = misureBatteria(), dopo = aggiungiMisuraBatteria(prima, v, Date.now(), 'quadro');
   if (dopo !== prima) {
     localStorage.setItem(CHIAVE_BATTERIA, JSON.stringify(dopo));
     registra('Batteria a riposo salvata: ' + v.toFixed(2) + ' V');

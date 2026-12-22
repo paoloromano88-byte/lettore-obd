@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icona-192.png">
-<link rel="stylesheet" href="stile.css?v=3.4.1">
+<link rel="stylesheet" href="stile.css?v=3.4.2">
 <script>
   // Tema prima del disegno, per non vedere il lampo di colore sbagliato.
   try { var g = JSON.parse(localStorage.getItem('obd-globali') || 'null') || JSON.parse(localStorage.getItem('obd-impostazioni') || '{}'); if (g.tema === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
@@ -187,7 +187,7 @@
   <div class="riquadro" style="min-height:0">
     <div id="testoTrendBatteria" class="nota" style="margin-top:0"></div>
     <canvas id="graficoTrendBatteria" style="width:100%;height:150px;margin-top:8px"></canvas>
-    <p class="nota">Ogni volta che colleghi l'adattatore a <b>motore spento</b> salvo la tensione della batteria (al massimo una misura ogni 6 ore). Linee tratteggiate: 12,4 V buona, 12,0 V scarica.</p>
+    <p class="nota">Ogni volta che colleghi l'adattatore a <b>motore spento</b> salvo la tensione della batteria (al massimo una ogni 6 ore). La misura più precisa è a <b>quadro spento</b> (chiave tolta): premi «Collega» lo stesso, l'adattatore è alimentato dalla presa e misura la batteria anche se l'auto non risponde. A quadro acceso la tensione è sempre un po' più bassa. Linee tratteggiate: 12,4 V buona e 12,0 V scarica (a quadro spento).</p>
   </div>
   <h2>Veicolo</h2>
   <table class="tabella" id="tabVeicolo"><tr><td class="vuoto">Collega l'adattatore.</td></tr></table>
@@ -420,6 +420,6 @@
   I dati arrivano dalla centralina dell'auto e le stime (consumo, potenza, prestazioni) sono indicative.
 </footer>
 
-<script type="module" src="js/app.js?v=3.4.1"></script>
+<script type="module" src="js/app.js?v=3.4.2"></script>
 </body>
 </html>

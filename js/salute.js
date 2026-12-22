@@ -44,10 +44,9 @@ export class MonitorSalute {
     // Batteria a riposo.
     if (this.riposo.length >= 2) {
       const r = media(this.riposo.slice(-5));
-      const perc = Math.max(0, Math.min(100, Math.round((r - 11.9) / 0.7 * 100)));
-      out.push(r >= 12.4 ? voce('batteria', 'ok', 'Batteria a motore spento', fmt(r) + ' V: carica circa al ' + perc + ' %.')
-        : r >= 12.1 ? voce('batteria', 'attenzione', 'Batteria a motore spento', fmt(r) + ' V: carica circa al ' + perc + ' %. Se l\'auto fa poca strada, ricaricala o falle fare un giro lungo.')
-          : voce('batteria', 'problema', 'Batteria a motore spento', fmt(r) + ' V: batteria scarica. Rischi di non ripartire: ricaricala o falla controllare.'));
+      out.push(r >= 12.2 ? voce('batteria', 'ok', 'Batteria a motore spento', fmt(r) + ' V a quadro acceso: buona.')
+        : r >= 11.9 ? voce('batteria', 'attenzione', 'Batteria a motore spento', fmt(r) + ' V a quadro acceso: un po\' bassa (con il quadro acceso scende sempre un po\'). Se l\'auto fa poca strada, ricaricala o falle fare un giro lungo.')
+          : voce('batteria', 'problema', 'Batteria a motore spento', fmt(r) + ' V a quadro acceso: batteria scarica. Rischi di non ripartire: ricaricala o falla controllare.'));
     } else out.push(voce('batteria', 'attesa', 'Batteria a motore spento', 'Collega l\'adattatore con il quadro acceso e il motore spento per misurarla.'));
     // Ricarica.
     if (this.carica.length >= 10) {

@@ -64,11 +64,15 @@ export function aggiungiDiagnosi(elenco, nuova) {
 /* ---------- Andamento della batteria a riposo ---------- */
 export const MAX_MISURE = 400;
 // Una misura ogni 6 ore al massimo (la prima a quadro acceso e motore spento).
-export function aggiungiMisuraBatteria(elenco, v, t = Date.now()) {
+// tipo: 'quadro' = quadro acceso e motore spento (la tensione è un po' più bassa per i consumi dell'auto),
+// 'spento' = quadro spento (misura vera a riposo, con il solo adattatore).
+export const SOGLIE_BATTERIA = { spento: { ok: 12.4, bassa: 12.1 }, quadro: { ok: 12.2, bassa: 11.9 } };
+const tipoDi = p => p.tipo || 'quadro';
+export function aggiungiMisuraBatteria(elenco, v, t = Date.now(), tipo = 'quadro') {
   if (!(v > 8 && v < 16)) return elenco;
-  const ultima = elenco[elenco.length - 1];
-  if (ultima && t - ultima.t < 6 * 3600000) return elenco;
-  return elenco.concat({ t, v: Math.round(v * 100) / 100 }).slice(-MAX_MISURE);
+  const ultima = [...elenco].reverse().find(p => tipoDi(p) === tipo);
+  if (ultima && t - ultima.t < (tipo === 'spento' ? 1800000 : 6 * 3600000)) return elenco;
+  return elenco.concat({ t, v: Math.round(v * 100) / 100, tipo }).sort((a, b) => a.t - b.t).slice(-MAX_MISURE);
 }
 // Retta dei minimi quadrati: volt al giorno.
 function pendenza(punti) {
@@ -81,6 +85,9 @@ function pendenza(punti) {
 }
 export function analisiBatteria(elenco, ora = Date.now()) {
   if (!elenco.length) return { livello: 'attesa', testo: 'Nessuna misura ancora: la prima si salva da sola quando colleghi l\'adattatore a motore spento.' };
+  const tipo = tipoDi(elenco[elenco.length - 1]), tutte = elenco;
+  elenco = elenco.filter(p => tipoDi(p) === tipo);
+  const S = SOGLIE_BATTERIA[tipo], come = tipo === 'spento' ? 'a quadro spento' : 'a quadro acceso';
   const recenti = elenco.filter(p => p.t >= ora - 60 * GIORNO);
   const ultime = elenco.slice(-3);
   const media = ultime.reduce((a, p) => a + p.v, 0) / ultime.length;
@@ -88,14 +95,16 @@ export function analisiBatteria(elenco, ora = Date.now()) {
   const k = recenti.length >= 4 && giorni >= 7 ? pendenza(recenti) * 30 : null;  // volt in 30 giorni
   const ultimo = elenco[elenco.length - 1].v;
   let livello = 'ok', testo;
-  if (media < 12.0) { livello = 'problema'; testo = 'Batteria scarica a riposo (media ' + media.toFixed(2) + ' V). Ricaricala e falla controllare: potrebbe non avviare l\'auto.'; }
-  else if (media < 12.3) { livello = 'attenzione'; testo = 'Tensione a riposo bassa (media ' + media.toFixed(2) + ' V). Può essere un periodo di tragitti brevi o una batteria che invecchia.'; }
-  else testo = 'Tensione a riposo ancora buona (ultima ' + ultimo.toFixed(2).replace('.', ',') + ' V).';
+  const vv = x => x.toFixed(2).replace('.', ',') + ' V';
+  if (media < S.bassa) { livello = 'problema'; testo = 'Batteria scarica (' + vv(media) + ' ' + come + '). Ricaricala e falla controllare: potrebbe non avviare l\'auto.'; }
+  else if (media < S.ok) { livello = 'attenzione'; testo = 'Tensione un po\' bassa (' + vv(media) + ' ' + come + '). Può essere un periodo di tragitti brevi o una batteria che invecchia.'; }
+  else testo = 'Tensione buona (' + vv(ultimo) + ' ' + come + ').';
+  if (tipo === 'quadro') testo += ' Per una misura più precisa collega l\'adattatore con il quadro spento (chiave tolta).';
   if (k != null) {
-    if (k <= -0.15) { if (livello === 'ok') livello = 'attenzione'; testo += ' Sta calando di circa ' + Math.abs(k).toFixed(2) + ' V al mese: tienila d\'occhio, d\'inverno può lasciarti a piedi.'; }
+    if (k <= -0.15) { if (livello === 'ok') livello = 'attenzione'; testo += ' Sta calando di circa ' + Math.abs(k).toFixed(2).replace('.', ',') + ' V al mese: tienila d\'occhio, d\'inverno può lasciarti a piedi.'; }
     else testo += ' Andamento stabile negli ultimi ' + Math.round(giorni) + ' giorni.';
-  } else testo += ' Per vedere l\'andamento servono misure di almeno una settimana.';
-  return { livello, testo, media, tendenza30: k, misure: elenco.length };
+  } else testo += ' L\'andamento si vede dopo almeno una settimana di misure.';
+  return { livello, testo, media, tendenza30: k, misure: tutte.length, tipo };
 }
 
 /* ---------- Scadenze nel calendario (file .ics) ---------- */
