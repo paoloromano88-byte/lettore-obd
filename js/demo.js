@@ -1,6 +1,6 @@
 // Adattatore simulato per «Prova senza auto»: risponde come un ELM327 su CAN 11 bit.
-import { registra } from './registro.js?v=3.3.2';
-import { PID } from './pid.js?v=3.3.2';
+import { registra } from './registro.js?v=3.3.3';
+import { PID } from './pid.js?v=3.3.3';
 
 const hx = (v, n = 1) => {
   v = Math.max(0, Math.round(v));
@@ -18,6 +18,7 @@ const CENTRALINE_DEMO = {
   '7E1': { risposta: '7E9', dati: { F197: 'CAMBIO DEMO', F18A: 'FORNITORE B', F187: '0000000002' }, dtc: [] },
   '740': { risposta: '748', dati: { F197: 'QUADRO DEMO', F187: '0000000003', F195: '4.5' },
     dtc: [[0x90, 0x12, 0x13, 0x08], [0xD1, 0x23, 0x87, 0x2F]] },
+  '7E5': { risposta: '7ED', dati: {}, dtc: [[0xD1, 0xBE, 0x92, 0x08]] },
   '7A0': { risposta: '7A8', kwp: true, dati: { 86: 'CLIMA DEMO KWP', 87: 'HW 01 SW 02' }, dtc: [[0x91, 0x40, 0, 0x20]] }
 };
 
@@ -188,6 +189,7 @@ export class TrasportoDemo {
     const verso = this.verso || '7DF';
     if (verso === '7DF') {
       if (cmd === '0100') return ['7E8', '7E9'].map(id => this.messaggio(id, [0x41, 0x00, ...this.maschera(0)])).join('\n');
+      if (cmd === '3E00') return this.messaggio('7ED', [0x7E, 0x00]);  // come sulle auto vere: risponde anche «a tutte»
       return 'NO DATA';
     }
     const c = CENTRALINE_DEMO[verso];

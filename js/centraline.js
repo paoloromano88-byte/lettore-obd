@@ -2,7 +2,7 @@
 // e ne legge identificazione e codici di errore con i servizi diagnostici standard
 // UDS (ISO 14229: 3E «ci sei?», 22 «leggi dato», 19 «leggi errori») e KWP2000 (18, 1A).
 // Non scrive, non codifica, non comanda attuatori e non cancella nulla.
-import { decodificaDTC, descriviDTC } from './dtc.js?v=3.3.2';
+import { decodificaDTC, descriviDTC } from './dtc.js?v=3.3.3';
 
 const hex = (n, l = 2) => n.toString(16).toUpperCase().padStart(l, '0');
 const attendi = ms => new Promise(r => setTimeout(r, ms));
@@ -41,6 +41,12 @@ const DATI_UDS = [
   ['F111', 'Codice ricambio hardware (Mercedes)'], ['F121', 'Codici software (Mercedes)'], ['F150', 'Versione hardware (Mercedes)'], ['F151', 'Versioni software (Mercedes)']
 ];
 const NOMI_NOTI = { '7E0': 'Motore', '7E1': 'Cambio' };
+// Motori Mercedes riconoscibili dal primo gruppo del codice ricambio della centralina motore.
+const MOTORI_MERCEDES = { '607': 'OM607, diesel 1.5', '651': 'OM651, diesel 1.8/2.2', '270': 'M270, benzina 1.6/2.0', '133': 'M133, benzina 2.0 AMG' };
+export function motoreDaRicambio(testo) {
+  const m = /A (\d{3}) 90[0-9] /.exec(testo || '');
+  return m && MOTORI_MERCEDES[m[1]] ? MOTORI_MERCEDES[m[1]] : null;
+}
 
 // Tipi di guasto (terzo byte dei codici UDS, ISO 15031-6).
 const TIPI_GUASTO = {
@@ -135,10 +141,14 @@ export class Scanner {
     const da = 0x700, a = 0x7E7;
     for (let id = da; id <= a && !this.annullato; id++) {
       avanzamento((id - da) / (a - da + 1), trovate.size);
-      for (const m of await this.chiedi(hex(id, 3), '3E00', 1500)) {
-        if (m.byte[0] === 0x7E || (m.byte[0] === 0x7F && m.byte[1] === 0x3E)) aggiungi(m.id, hex(id, 3));
-      }
+      if (id === 0x7DF) continue;  // indirizzo «a tutte»: non è una centralina
+      const risposte = (await this.chiedi(hex(id, 3), '3E00', 1500))
+        .filter(m => m.byte[0] === 0x7E || (m.byte[0] === 0x7F && m.byte[1] === 0x3E));
+      const mittenti = [...new Set(risposte.map(m => m.id))];
+      if (mittenti.length === 1) aggiungi(mittenti[0], hex(id, 3));
     }
+    // Le risposte 7E8–7EF vengono sempre dalle richieste 7E0–7E7.
+    for (const e of trovate.values()) { const r = parseInt(e.risposta, 16); if (r >= 0x7E8 && r <= 0x7EF) e.richiesta = hex(r - 8, 3); }
     avanzamento(1, trovate.size);
     return [...trovate.values()].sort((x, y) => x.richiesta.localeCompare(y.richiesta));
   }
@@ -191,6 +201,10 @@ export class Scanner {
       } else out.note.push('Codici di errore non disponibili da questa centralina con comandi standard.');
     }
     if (!out.nome) out.nome = 'Centralina ' + ecu.richiesta;
+    if (out.richiesta === '7E0') {
+      const mot = motoreDaRicambio((out.ident.find(([k]) => /hardware/i.test(k)) || [])[1]);
+      if (mot) out.ident.unshift(['Motore (dal codice ricambio)', mot]);
+    }
     return out;
   }
 }
