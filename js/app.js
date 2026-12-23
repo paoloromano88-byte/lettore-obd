@@ -1,44 +1,44 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.5.4';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.5.4';
-import { descriviDTC } from './dtc.js?v=3.5.4';
-import { decodificaVIN } from './vin.js?v=3.5.4';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.5.4';
-import { TrasportoDemo } from './demo.js?v=3.5.4';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.5.5';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.5.5';
+import { descriviDTC } from './dtc.js?v=3.5.5';
+import { decodificaVIN } from './vin.js?v=3.5.5';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.5.5';
+import { TrasportoDemo } from './demo.js?v=3.5.5';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js?v=3.5.4';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.5.4';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.5.4';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.5.4';
-import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.5.4';
+} from './elm.js?v=3.5.5';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.5.5';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.5.5';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.5.5';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.5.5';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js?v=3.5.4';
+} from './manutenzione.js?v=3.5.5';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js?v=3.5.4';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.5.4';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.5.4';
-import { disegnaStatistiche } from './statistiche.js?v=3.5.4';
-import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.5.4';
-import { punteggioGuida } from './guida.js?v=3.5.4';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.5.4';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.5.4';
-import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.5.4';
-import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.5.4';
+} from './profili.js?v=3.5.5';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.5.5';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.5.5';
+import { disegnaStatistiche } from './statistiche.js?v=3.5.5';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.5.5';
+import { punteggioGuida } from './guida.js?v=3.5.5';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.5.5';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.5.5';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.5.5';
+import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.5.5';
 import {
   Esploratore, INTERVALLI, totaleIntervallo, numero as numeroDID, testoHex, testoLeggibile, testoNegativa, riassumiOsservazione,
   eElenco, SCALE_TEMPERATURA, leggiRisposta as rispostaDID
-} from './esploratore.js?v=3.5.4';
+} from './esploratore.js?v=3.5.5';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js?v=3.5.4';
+} from './controlli.js?v=3.5.5';
 
-export const VERSIONE = '3.5.4';
+export const VERSIONE = '3.5.5';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -1029,6 +1029,7 @@ async function osservaDatiMotore() {
   // Tutti i dati brevi, tranne gli elenchi e i testi: quelli che cambiano si rileggono a ogni giro, gli altri a turno.
   const dids = Object.keys(d.trovati).filter(x => d.trovati[x].byte.length <= 8 && !testoLeggibile(d.trovati[x].byte) && !eElenco(x, d.trovati[x].byte)).sort();
   let turno = 0;
+  const ultimaLetturaEsp = {};
   if (!dids.length) { alert('Prima premi «Cerca i dati»: non ho ancora trovato dati da osservare.'); return; }
   const esp = esplorazione = new Esploratore(elm);
   pulsantiEsp(true);
@@ -1046,15 +1047,20 @@ async function osservaDatiMotore() {
           const b = multi && multi[p] ? multi[p] : (multi ? null : await leggiByte(elm, p).catch(() => null));
           if (b) c.noti[p] = PID[p].f(b);
         }
-        const mobili = dids.filter(x => riassuntoEsp[x] && riassuntoEsp[x].cambi > 0).slice(0, 40);
-        const resto = dids.filter(x => !mobili.includes(x));
-        const giro = [...mobili];
+        // Sempre: il dato scelto per il filtro, quelli con un nome e i candidati 🔥. Poi i dati che cambiano,
+        // a partire da quelli letti da più tempo (così nessuno resta indietro), infine gli altri a turno.
+        const dEsp = datiEsp();
+        const fissi = dids.filter(x => (dEsp.dpf && dEsp.dpf.did === x) || dEsp.etichette[x] || (riassuntoEsp[x] && riassuntoEsp[x].caldo));
+        const mobili = dids.filter(x => !fissi.includes(x) && riassuntoEsp[x] && riassuntoEsp[x].cambi > 0)
+          .sort((a, b) => (ultimaLetturaEsp[a] || 0) - (ultimaLetturaEsp[b] || 0)).slice(0, 40);
+        const resto = dids.filter(x => !fissi.includes(x) && !mobili.includes(x));
+        const giro = [...fissi.slice(0, 20), ...mobili];
         for (let j = 0; j < Math.min(30, resto.length); j++) giro.push(resto[(turno + j) % resto.length]);
         turno = resto.length ? (turno + 30) % resto.length : 0;
         for (const did of giro) {
           if (esp.annullato) break;
           const r = await esp.leggiDID(did);
-          if (r && r.byte) c.did[did] = r.byte;
+          if (r && r.byte) { c.did[did] = r.byte; ultimaLetturaEsp[did] = Date.now(); }
         }
         campioniEsp.push(c);
         if (campioniEsp.length > 600) campioniEsp.shift();

@@ -3,7 +3,7 @@
 // niente scritture, niente cambi di sessione, niente accessi protetti.
 // 1) Ricerca: prova i numeri di dato (DID) di un intervallo e annota quelli che rispondono.
 // 2) Osservazione: rilegge i dati trovati e mostra quali cambiano, min/max e a quale dato noto somigliano.
-import { senzaDati } from './elm.js?v=3.5.4';
+import { senzaDati } from './elm.js?v=3.5.5';
 
 const hex = (n, l = 2) => n.toString(16).toUpperCase().padStart(l, '0');
 const attendi = ms => new Promise(r => setTimeout(r, ms));
