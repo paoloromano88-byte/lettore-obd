@@ -11,7 +11,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icona-192.png">
-<link rel="stylesheet" href="stile.css?v=3.5.1">
+<link rel="stylesheet" href="stile.css?v=3.5.2">
 <script>
   // Tema prima del disegno, per non vedere il lampo di colore sbagliato.
   try { var g = JSON.parse(localStorage.getItem('obd-globali') || 'null') || JSON.parse(localStorage.getItem('obd-impostazioni') || '{}'); if (g.tema === 'chiaro') document.documentElement.classList.add('chiaro'); } catch (e) {}
@@ -151,7 +151,7 @@
   Cancellare gli errori spegne la spia, ma se il guasto c'è ancora si riaccende. Si azzerano anche i test di autodiagnosi: prima della revisione bisogna guidare qualche giorno.</p>
   <h2>Tutte le centraline (anche Mercedes)</h2>
   <div class="riquadro" style="min-height:0">
-    <p style="margin:0 0 8px">Cerca le altre centraline dell'auto (cambio, ABS, airbag, quadro, clima…) e ne legge <b>nome, codici ricambio e errori</b>. È <b>solo lettura</b>: non cancella e non modifica nulla. Motore spento e quadro acceso; dura 1–3 minuti.</p>
+    <p style="margin:0 0 8px">Cerca le altre centraline dell'auto (cambio, ABS, airbag, quadro, clima…) e ne legge <b>nome, codici ricambio e errori</b>. È <b>solo lettura</b>: non cancella e non modifica nulla. Motore spento e quadro acceso; dura 2–5 minuti. Con ✏️ puoi dare un nome a una centralina.</p>
     <div class="pulsanti" style="margin:0"><button class="primario" id="btnCentraline" disabled>🔍 Cerca le centraline</button><button id="btnFermaCentraline" hidden>Ferma</button></div>
     <div id="statoCentraline" class="nota"></div>
   </div>
@@ -445,6 +445,6 @@
   I dati arrivano dalla centralina dell'auto e le stime (consumo, potenza, prestazioni) sono indicative.
 </footer>
 
-<script type="module" src="js/app.js?v=3.5.1"></script>
+<script type="module" src="js/app.js?v=3.5.2"></script>
 </body>
 </html>

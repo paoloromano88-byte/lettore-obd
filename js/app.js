@@ -1,44 +1,44 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.5.1';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.5.1';
-import { descriviDTC } from './dtc.js?v=3.5.1';
-import { decodificaVIN } from './vin.js?v=3.5.1';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.5.1';
-import { TrasportoDemo } from './demo.js?v=3.5.1';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.5.2';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.5.2';
+import { descriviDTC } from './dtc.js?v=3.5.2';
+import { decodificaVIN } from './vin.js?v=3.5.2';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.5.2';
+import { TrasportoDemo } from './demo.js?v=3.5.2';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js?v=3.5.1';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.5.1';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.5.1';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.5.1';
-import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.5.1';
+} from './elm.js?v=3.5.2';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.5.2';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.5.2';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.5.2';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.5.2';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js?v=3.5.1';
+} from './manutenzione.js?v=3.5.2';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js?v=3.5.1';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.5.1';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.5.1';
-import { disegnaStatistiche } from './statistiche.js?v=3.5.1';
-import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.5.1';
-import { punteggioGuida } from './guida.js?v=3.5.1';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.5.1';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.5.1';
-import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.5.1';
-import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.5.1';
+} from './profili.js?v=3.5.2';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.5.2';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.5.2';
+import { disegnaStatistiche } from './statistiche.js?v=3.5.2';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.5.2';
+import { punteggioGuida } from './guida.js?v=3.5.2';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.5.2';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.5.2';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.5.2';
+import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.5.2';
 import {
   Esploratore, INTERVALLI, totaleIntervallo, numero as numeroDID, testoHex, testoLeggibile, testoNegativa, riassumiOsservazione,
   eElenco, SCALE_TEMPERATURA, leggiRisposta as rispostaDID
-} from './esploratore.js?v=3.5.1';
+} from './esploratore.js?v=3.5.2';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js?v=3.5.1';
+} from './controlli.js?v=3.5.2';
 
-export const VERSIONE = '3.5.1';
+export const VERSIONE = '3.5.2';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -1183,7 +1183,7 @@ async function cercaCentraline() {
   btn.disabled = true; ferma.hidden = false;
   st.textContent = 'Preparo l\'adattatore…';
   $('elencoCentraline').textContent = '';
-  const scanner = scansione = new Scanner(elm);
+  const scanner = scansione = new Scanner(elm, stato.numeroProtocollo || '6');
   const risultati = [];
   try {
     await sospendi(async () => {
@@ -1221,8 +1221,11 @@ function disegnaCentraline() {
     const d = document.createElement('div'); d.className = 'codice centralina';
     const t = document.createElement('span'); t.className = 'tipo' + (c.dtc.length ? '' : ' ok');
     t.textContent = c.dtc.length ? c.dtc.length + (c.dtc.length === 1 ? ' errore' : ' errori') : 'nessun errore';
-    const b = document.createElement('b'); b.textContent = c.nome;
-    const p = document.createElement('p'); p.textContent = 'Indirizzo ' + c.richiesta + ' → ' + c.risposta + (c.protocollo ? ' · ' + c.protocollo : '');
+    const b = document.createElement('b'); b.textContent = nomeCentralina(c);
+    const ren = document.createElement('button'); ren.className = 'piccolo rinomina'; ren.textContent = '✏️'; ren.title = 'Dai un nome a questa centralina';
+    ren.addEventListener('click', () => rinominaCentralina(c));
+    b.append(' ', ren);
+    const p = document.createElement('p'); p.textContent = 'Indirizzo ' + c.richiesta + ' → ' + c.risposta + (c.bit29 ? ' (29 bit)' : '') + (c.protocollo ? ' · ' + c.protocollo : '');
     d.append(t, b, p);
     if (c.ident.length) {
       const tab = document.createElement('table'); tab.className = 'tabella';
@@ -1250,12 +1253,24 @@ function disegnaCentraline() {
     el.append(d);
   }
 }
+// Nomi dati dall'utente alle centraline (per auto, per indirizzo).
+const CHIAVE_NOMI_CENTRALINE = chiaveAuto('obd-nomi-centraline');
+function nomiCentraline() { try { return JSON.parse(localStorage.getItem(CHIAVE_NOMI_CENTRALINE)) || {}; } catch (e) { return {}; } }
+const nomeCentralina = c => nomiCentraline()[c.richiesta] || c.nome;
+function rinominaCentralina(c) {
+  const n = prompt('Nome per la centralina ' + c.richiesta + ' (per esempio «ABS» o «Sterzo»). Lascia vuoto per tornare al nome di prima.', nomiCentraline()[c.richiesta] || '');
+  if (n === null) return;
+  const nomi = nomiCentraline();
+  if (n.trim()) nomi[c.richiesta] = n.trim().slice(0, 40); else delete nomi[c.richiesta];
+  localStorage.setItem(CHIAVE_NOMI_CENTRALINE, JSON.stringify(nomi));
+  disegnaCentraline();
+}
 function righeCentraline() {
   const r = ultimeCentraline;
   if (!r || !r.centraline.length) return [];
   const righe = ['', 'Tutte le centraline (' + r.data.toLocaleString('it-IT') + (r.interrotta ? ', ricerca interrotta' : '') + '):'];
   for (const c of r.centraline) {
-    righe.push('  ' + c.nome + ' [' + c.richiesta + '] ' + (c.protocollo || ''));
+    righe.push('  ' + nomeCentralina(c) + ' [' + c.richiesta + '] ' + (c.protocollo || ''));
     c.ident.forEach(([k, v]) => righe.push('    ' + k + ': ' + v));
     if (!c.dtc.length) righe.push('    Nessun errore.');
     c.dtc.forEach(x => righe.push('    ' + x.codice + ' — ' + x.descrizione + (x.tipo ? ' (' + x.tipo + ')' : '') + ' · ' + x.stato.testo.join(', ')));
@@ -1324,7 +1339,7 @@ async function creaReferto() {
     { const a = analisiBatteria(misureBatteria()); if (a.misure) sezioni.push({ titolo: 'Andamento della batteria a riposo', testo: a.testo + ' Misure salvate: ' + a.misure + '.' }); }
     if (ultimeCentraline && ultimeCentraline.centraline.length) {
       for (const c of ultimeCentraline.centraline) {
-        sezioni.push({ titolo: 'Centralina: ' + c.nome + ' [' + c.richiesta + ']',
+        sezioni.push({ titolo: 'Centralina: ' + nomeCentralina(c) + ' [' + c.richiesta + ']',
           testo: (c.dtc.length ? 'Codici di errore: ' + c.dtc.length + '.' : 'Nessun codice di errore.') + (c.protocollo ? ' Protocollo ' + c.protocollo + '.' : ''),
           righe: c.ident.length ? c.ident : undefined,
           elenco: c.dtc.length ? c.dtc.map(x => ({ codice: x.codice, tipo: x.stato.testo.join(', '), descrizione: x.descrizione + (x.tipo ? ' (' + x.tipo + ')' : '') })) : undefined });

@@ -1,6 +1,6 @@
 // Adattatore simulato per «Prova senza auto»: risponde come un ELM327 su CAN 11 bit.
-import { registra } from './registro.js?v=3.5.1';
-import { PID } from './pid.js?v=3.5.1';
+import { registra } from './registro.js?v=3.5.2';
+import { PID } from './pid.js?v=3.5.2';
 
 const hx = (v, n = 1) => {
   v = Math.max(0, Math.round(v));
@@ -19,6 +19,8 @@ const CENTRALINE_DEMO = {
   '740': { risposta: '748', dati: { F197: 'QUADRO DEMO', F187: '0000000003', F195: '4.5' },
     dtc: [[0x90, 0x12, 0x13, 0x08], [0xD1, 0x23, 0x87, 0x2F]] },
   '7E5': { risposta: '7ED', dati: {}, dtc: [[0xD1, 0xBE, 0x92, 0x08]] },
+  '4B0': { risposta: '5B0', dati: { F18C: '246901050110', F190: 'ZFA312000L1234567' }, dtc: [[0x51, 0x23, 0x00, 0x08]] },
+  'DA28F1': { risposta: '18DAF128', dati: { F18C: 'b3Ba', F190: 'ZFA312000L1234567' }, dtc: [] },
   '7A0': { risposta: '7A8', kwp: true, dati: { 86: 'CLIMA DEMO KWP', 87: 'HW 01 SW 02' }, dtc: [[0x91, 0x40, 0, 0x20]] }
 };
 
@@ -155,6 +157,7 @@ export class TrasportoDemo {
     if (cmd === 'ATH1') { this.intestazioni = true; return 'OK'; }
     if (cmd === 'ATH0' || cmd === 'ATZ' || cmd === 'ATWS' || cmd === 'ATD') { this.intestazioni = false; this.verso = '7E0'; return 'OK'; }
     if (cmd.startsWith('ATSH')) { this.verso = cmd.slice(4); return 'OK'; }
+    if (cmd.startsWith('ATSP')) { this.protocollo = cmd.slice(4); return 'OK'; }
     if (cmd.startsWith('AT')) return 'OK';
     if (this.intestazioni) return this.rispondiCentralina(cmd);
     if (/^22[0-9A-F]{4}$/.test(cmd)) return this.datoMotore(cmd.slice(2));
@@ -208,7 +211,7 @@ export class TrasportoDemo {
       return 'NO DATA';
     }
     const c = CENTRALINE_DEMO[verso];
-    if (!c) return 'NO DATA';
+    if (!c || (verso.length === 6) !== (this.protocollo === '7')) return 'NO DATA';
     const sid = parseInt(cmd.slice(0, 2), 16);
     const no = codice => this.messaggio(c.risposta, [0x7F, sid, codice]);
     if (cmd === '3E00') return c.kwp ? no(0x11) : this.messaggio(c.risposta, [0x7E, 0x00]);

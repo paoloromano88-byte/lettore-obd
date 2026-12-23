@@ -1,8 +1,8 @@
-// Tutte le centraline, SOLO LETTURA: cerca le centraline raggiungibili dalla presa OBD (CAN 11 bit)
+// Tutte le centraline, SOLO LETTURA: cerca le centraline raggiungibili dalla presa OBD (CAN 11 e 29 bit)
 // e ne legge identificazione e codici di errore con i servizi diagnostici standard
 // UDS (ISO 14229: 3E «ci sei?», 22 «leggi dato», 19 «leggi errori») e KWP2000 (18, 1A).
 // Non scrive, non codifica, non comanda attuatori e non cancella nulla.
-import { decodificaDTC, descriviDTC } from './dtc.js?v=3.5.1';
+import { decodificaDTC, descriviDTC } from './dtc.js?v=3.5.2';
 
 const hex = (n, l = 2) => n.toString(16).toUpperCase().padStart(l, '0');
 const attendi = ms => new Promise(r => setTimeout(r, ms));
@@ -13,10 +13,12 @@ export function ricomponi(testo) {
   const perId = new Map();
   for (const riga of String(testo).split(/[\r\n]+/)) {
     const h = riga.replace(/\s/g, '').toUpperCase();
-    if (!/^[0-9A-F]{3}([0-9A-F]{2}){1,8}$/.test(h)) continue;
-    const id = h.slice(0, 3);
+    // Senza spazi: indirizzo da 3 cifre (11 bit) → lunghezza dispari, da 8 cifre (29 bit) → pari.
+    const lid = h.length % 2 ? 3 : 8;
+    if (!/^[0-9A-F]+$/.test(h) || h.length < lid + 2 || h.length > lid + 16) continue;
+    const id = h.slice(0, lid);
     const b = [];
-    for (let i = 3; i + 2 <= h.length; i += 2) b.push(parseInt(h.slice(i, i + 2), 16));
+    for (let i = lid; i + 2 <= h.length; i += 2) b.push(parseInt(h.slice(i, i + 2), 16));
     if (!perId.has(id)) perId.set(id, { messaggi: [], corrente: null });
     const st = perId.get(id);
     const tipo = b[0] >> 4;
@@ -41,6 +43,8 @@ const DATI_UDS = [
   ['F111', 'Codice ricambio hardware (Mercedes)'], ['F121', 'Codici software (Mercedes)'], ['F150', 'Versione hardware (Mercedes)'], ['F151', 'Versioni software (Mercedes)']
 ];
 const NOMI_NOTI = { '7E0': 'Motore', '7E1': 'Cambio' };
+// Mercedes: abbinamenti verificati (stesso numero di serie letto da un altro programma di diagnosi).
+const NOMI_MERCEDES = { '7E3': 'Pompa carburante' };
 // Motori Mercedes riconoscibili dal primo gruppo del codice ricambio della centralina motore.
 const MOTORI_MERCEDES = { '607': 'OM607, diesel 1.5', '651': 'OM651, diesel 1.8/2.2', '270': 'M270, benzina 1.6/2.0', '133': 'M133, benzina 2.0 AMG' };
 export function motoreDaRicambio(testo) {
@@ -95,7 +99,7 @@ function codiceDTC(h, l, ftb) {
 }
 
 export class Scanner {
-  constructor(elm) { this.elm = elm; this.annullato = false; }
+  constructor(elm, protocollo = '6') { this.elm = elm; this.annullato = false; this.protocollo = protocollo; this.bit29 = false; }
   async cmd(c, ms = 3000) {
     const r = await this.elm.comando(c, ms).catch(() => '');
     return { r, ok: !!r && !/\?|ERROR/i.test(r) };
@@ -104,15 +108,29 @@ export class Scanner {
     await this.cmd('ATH1');
     await this.cmd('ATS0');
     await this.cmd('ATCAF1');
-    const f = await this.cmd('ATCF700'), m = await this.cmd('ATCM700');
+    // Si accettano le risposte da 400 a 7FF (alcune case usano indirizzi sotto il 700).
+    const f = await this.cmd('ATCF400'), m = await this.cmd('ATCM400');
     if (!f.ok || !m.ok) throw new Error('Questo adattatore non accetta i comandi per parlare con le singole centraline (ATCF/ATCM).');
     // Controllo di flusso manuale, per ricevere le risposte lunghe da centraline fuori dal gruppo 7E0–7E7.
     this.fcManuale = (await this.cmd('ATFCSH7E0')).ok && (await this.cmd('ATFCSD300000')).ok && (await this.cmd('ATFCSM1')).ok;
     this.fc = '7E0';
   }
+  // Passa agli indirizzi lunghi (29 bit, «18 DA xx F1») o torna a quelli corti (11 bit).
+  async modo(bit29) {
+    if (bit29 === this.bit29) return true;
+    if (bit29) {
+      const ok = (await this.cmd('ATSP7')).ok && (await this.cmd('ATCP18')).ok && (await this.cmd('ATCF18DAF100')).ok && (await this.cmd('ATCM1FFFFF00')).ok;
+      if (!ok) { await this.modo(false); return false; }
+    } else {
+      await this.cmd('ATSP' + this.protocollo);
+      await this.cmd('ATCF400'); await this.cmd('ATCM400');
+    }
+    this.bit29 = bit29; this.elm.intestazione = null; this.fc = null;
+    return true;
+  }
   async verso(id, flusso = false) {
     if (this.elm.intestazione !== id) { await this.cmd('ATSH' + id); this.elm.intestazione = id; }
-    if (flusso && this.fcManuale && this.fc !== id) { await this.cmd('ATFCSH' + id); this.fc = id; }
+    if (flusso && this.fcManuale && this.fc !== id) { await this.cmd('ATFCSH' + (id.length === 6 ? '18' + id : id)); this.fc = id; }
   }
   async chiedi(id, servizio, ms = 2500) {
     await this.verso(id, !servizio.startsWith('3E'));
@@ -132,29 +150,39 @@ export class Scanner {
     return null;
   }
 
-  // Trova le centraline: prima quelle OBD (7DF), poi ogni indirizzo 700–7E7 con «ci sei?» (3E 00).
+  // Trova le centraline: prima quelle OBD (7DF), poi ogni indirizzo 400–7E7 con «ci sei?» (3E 00),
+  // infine gli indirizzi lunghi a 29 bit (18 DA xx F1).
   async cerca(avanzamento = () => {}) {
     const trovate = new Map();
-    const aggiungi = (risposta, richiesta) => { if (!trovate.has(risposta)) trovate.set(risposta, { richiesta, risposta }); };
+    const aggiungi = (risposta, richiesta, bit29 = false) => { if (!trovate.has(risposta)) trovate.set(risposta, { richiesta, risposta, bit29 }); };
     await this.cmd('ATST19');
     for (const m of await this.chiedi('7DF', '0100', 4000)) if (m.byte[0] === 0x41) aggiungi(m.id, hex(parseInt(m.id, 16) - 8, 3));
-    const da = 0x700, a = 0x7E7;
+    const da = 0x400, a = 0x7E7, totale = (a - da + 1) + 255;
+    const ciSei = m => m.byte[0] === 0x7E || (m.byte[0] === 0x7F && m.byte[1] === 0x3E);
     for (let id = da; id <= a && !this.annullato; id++) {
-      avanzamento((id - da) / (a - da + 1), trovate.size);
+      avanzamento((id - da) / totale, trovate.size);
       if (id === 0x7DF) continue;  // indirizzo «a tutte»: non è una centralina
-      const risposte = (await this.chiedi(hex(id, 3), '3E00', 1500))
-        .filter(m => m.byte[0] === 0x7E || (m.byte[0] === 0x7F && m.byte[1] === 0x3E));
-      const mittenti = [...new Set(risposte.map(m => m.id))];
+      const mittenti = [...new Set((await this.chiedi(hex(id, 3), '3E00', 1500)).filter(ciSei).map(m => m.id))];
       if (mittenti.length === 1) aggiungi(mittenti[0], hex(id, 3));
+    }
+    if (!this.annullato && await this.modo(true)) {
+      for (let x = 0; x <= 0xFF && !this.annullato; x++) {
+        avanzamento((a - da + 1 + x) / totale, trovate.size);
+        if (x === 0xF1) continue;  // F1 è l'indirizzo dell'attrezzo di diagnosi
+        const attesa = '18DAF1' + hex(x);
+        if ((await this.chiedi('DA' + hex(x) + 'F1', '3E00', 1500)).some(m => m.id === attesa && ciSei(m))) aggiungi(attesa, 'DA' + hex(x) + 'F1', true);
+      }
+      await this.modo(false);
     }
     // Le risposte 7E8–7EF vengono sempre dalle richieste 7E0–7E7.
     for (const e of trovate.values()) { const r = parseInt(e.risposta, 16); if (r >= 0x7E8 && r <= 0x7EF) e.richiesta = hex(r - 8, 3); }
     avanzamento(1, trovate.size);
-    return [...trovate.values()].sort((x, y) => x.richiesta.localeCompare(y.richiesta));
+    return [...trovate.values()].sort((x, y) => (x.bit29 - y.bit29) || x.richiesta.localeCompare(y.richiesta));
   }
 
   // Identificazione e codici di errore di una centralina.
   async leggi(ecu) {
+    await this.modo(!!ecu.bit29);
     await this.cmd('ATST96');
     const out = { ...ecu, nome: NOMI_NOTI[ecu.richiesta] || '', protocollo: '', ident: [], dtc: [], note: [] };
     let rifiuti = 0;
@@ -200,7 +228,9 @@ export class Scanner {
         }
       } else out.note.push('Codici di errore non disponibili da questa centralina con comandi standard.');
     }
-    if (!out.nome) out.nome = 'Centralina ' + ecu.richiesta;
+    const vin = (out.ident.find(([k]) => /VIN/.test(k)) || [])[1] || '';
+    if (!out.nome && /^(WDD|WDB|WDC|W1K|W1N)/.test(vin) && NOMI_MERCEDES[ecu.richiesta]) out.nome = NOMI_MERCEDES[ecu.richiesta];
+    if (!out.nome) out.nome = 'Centralina ' + (ecu.bit29 ? ecu.richiesta.slice(2, 4) + ' (29 bit)' : ecu.richiesta);
     if (out.richiesta === '7E0') {
       const mot = motoreDaRicambio((out.ident.find(([k]) => /hardware/i.test(k)) || [])[1]);
       if (mot) out.ident.unshift(['Motore (dal codice ricambio)', mot]);
