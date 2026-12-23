@@ -3,7 +3,7 @@
 // niente scritture, niente cambi di sessione, niente accessi protetti.
 // 1) Ricerca: prova i numeri di dato (DID) di un intervallo e annota quelli che rispondono.
 // 2) Osservazione: rilegge i dati trovati e mostra quali cambiano, min/max e a quale dato noto somigliano.
-import { senzaDati } from './elm.js?v=3.5.2';
+import { senzaDati } from './elm.js?v=3.5.3';
 
 const hex = (n, l = 2) => n.toString(16).toUpperCase().padStart(l, '0');
 const attendi = ms => new Promise(r => setTimeout(r, ms));
@@ -163,7 +163,11 @@ export function riassumiOsservazione(campioni, noti) {
       if (migliore && Math.abs(migliore.k) >= 0.8) r.somiglia = migliore;
       // Candidato temperatura alta (scarico o filtro): 2 byte, in decimi di kelvin arriva sopra 150 °C senza superare 950 °C.
       const lunghezze = new Set(campioni.map(c => (c.did[did] ? c.did[did].length : null)).filter(Boolean));
-      if (lunghezze.size === 1 && lunghezze.has(2) && !r.somiglia && r.cambi >= 2) {
+      // Una somiglianza con una temperatura (acqua, aria) non esclude: lo scarico che si raffredda mentre
+      // l'acqua si scalda dà una correlazione forte ma per caso. Esclude solo giri, velocità, carico, pressione.
+      // (anche lo scarico segue giri e carico, quindi esclude solo una copia quasi perfetta, |r| ≥ 0,95).
+      const somigliaMovimento = r.somiglia && !['05', '0F'].includes(r.somiglia.pid) && Math.abs(r.somiglia.k) >= 0.95;
+      if (lunghezze.size === 1 && lunghezze.has(2) && !somigliaMovimento && r.cambi >= 2) {
         const tMin = daKelvin10(r.min), tMax = daKelvin10(r.max);
         if (tMin >= -40 && tMax >= 150 && tMax <= 950 && tMax - tMin >= 40) r.caldo = { tMin, tMax };
       }

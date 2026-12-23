@@ -1,7 +1,8 @@
 // Dialogo con l'ELM327 e lettura dei servizi OBD-II.
-import { registra } from './registro.js?v=3.5.2';
-import { PID } from './pid.js?v=3.5.2';
-import { decodificaDTC } from './dtc.js?v=3.5.2';
+import { registra } from './registro.js?v=3.5.3';
+import { PID } from './pid.js?v=3.5.3';
+import { decodificaDTC } from './dtc.js?v=3.5.3';
+import { ricomponi } from './centraline.js?v=3.5.3';
 
 export class ELM {
   constructor(trasporto) {
@@ -190,8 +191,38 @@ export async function leggiFermoImmagine(elm) {
   return { codice, valori };
 }
 
+// Modo 09 con le intestazioni accese: le risposte di più centraline (motore 7E8, pompa carburante 7EB…)
+// arrivano mescolate riga per riga, e senza intestazioni non si possono separare.
+async function risposte09(elm, pid) {
+  let r = '';
+  try {
+    await elm.comando('ATH1');
+    r = await elm.comando('09' + pid, 8000).catch(() => '');
+  } finally {
+    await elm.comando('ATH0').catch(() => {});
+  }
+  const p = parseInt(pid, 16);
+  return ricomponi(r).filter(m => !m.incompleto && m.byte[0] === 0x49 && m.byte[1] === p)
+    .sort((a, b) => a.id.localeCompare(b.id)).map(m => ({ id: m.id, dati: m.byte.slice(3) }));
+}
+const ascii09 = b => b.map(c => (c >= 32 && c < 127 ? String.fromCharCode(c) : ' ')).join('').replace(/\s+/g, ' ').trim();
+// Testo per centralina, separato da « · » (prima il motore).
+export async function leggiTesti09(elm, pid, pezzo = 0) {
+  const out = [];
+  for (const m of await risposte09(elm, pid)) {
+    const parti = [];
+    if (pezzo) for (let i = 0; i < m.dati.length; i += pezzo) parti.push(ascii09(m.dati.slice(i, i + pezzo)));
+    else parti.push(ascii09(m.dati));
+    const t = parti.filter(Boolean).join(' ');
+    if (t) out.push(t);
+  }
+  return out;
+}
+
 // Informazioni del modo 09 come testo (VIN, calibrazione, nome centralina).
 export async function leggiTesto09(elm, pid) {
+  const separati = await leggiTesti09(elm, pid, pid === '04' ? 16 : 0).catch(() => []);
+  if (separati.length) return separati.map(t => (pid === '0A' ? t.replace(/ -/g, '-') : t)).join(' · ');
   const r = await elm.comando('09' + pid, 8000).catch(() => '');
   if (senzaDati(r)) return '';
   const h = unisciRighe(r).replace(new RegExp('49' + pid + '[0-9A-F]{2}', 'g'), '');
@@ -203,12 +234,19 @@ export async function leggiTesto09(elm, pid) {
   return testo.replace(/\s+/g, ' ').trim();
 }
 export async function leggiCVN(elm) {
+  const separati = await risposte09(elm, '06').catch(() => []);
+  if (separati.length) return separati.map(m => (m.dati.map(x => x.toString(16).toUpperCase().padStart(2, '0')).join('').match(/.{8}/g) || []).join(' ')).filter(Boolean).join(' · ');
   const r = await elm.comando('0906', 8000).catch(() => '');
   if (senzaDati(r)) return '';
   const h = unisciRighe(r).replace(/4906[0-9A-F]{2}/g, '');
   return (h.match(/.{8}/g) || []).join(' ');
 }
 export async function leggiVIN(elm) {
+  // Il primo VIN completo e valido tra quelli delle centraline.
+  for (const t of await leggiTesti09(elm, '02').catch(() => [])) {
+    const v = t.replace(/[^A-HJ-NPR-Z0-9]/g, '');
+    if (v.length >= 17) return v.slice(-17);
+  }
   const t = (await leggiTesto09(elm, '02')).replace(/[^A-HJ-NPR-Z0-9]/g, '');
   return t.length >= 17 ? t.slice(-17) : '';
 }

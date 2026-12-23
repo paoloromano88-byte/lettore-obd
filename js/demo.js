@@ -1,6 +1,6 @@
 // Adattatore simulato per «Prova senza auto»: risponde come un ELM327 su CAN 11 bit.
-import { registra } from './registro.js?v=3.5.2';
-import { PID } from './pid.js?v=3.5.2';
+import { registra } from './registro.js?v=3.5.3';
+import { PID } from './pid.js?v=3.5.3';
 
 const hx = (v, n = 1) => {
   v = Math.max(0, Math.round(v));
@@ -155,7 +155,8 @@ export class TrasportoDemo {
     if (cmd === 'ATDPN') return 'A6';
     if (cmd === 'ATDP') return 'AUTO, ISO 15765-4 (CAN 11/500)';
     if (cmd === 'ATH1') { this.intestazioni = true; return 'OK'; }
-    if (cmd === 'ATH0' || cmd === 'ATZ' || cmd === 'ATWS' || cmd === 'ATD') { this.intestazioni = false; this.verso = '7E0'; return 'OK'; }
+    if (cmd === 'ATH0') { this.intestazioni = false; return 'OK'; }  // come l'ELM vero: l'indirizzo resta quello di prima
+    if (cmd === 'ATZ' || cmd === 'ATWS' || cmd === 'ATD') { this.intestazioni = false; this.verso = '7E0'; return 'OK'; }
     if (cmd.startsWith('ATSH')) { this.verso = cmd.slice(4); return 'OK'; }
     if (cmd.startsWith('ATSP')) { this.protocollo = cmd.slice(4); return 'OK'; }
     if (cmd.startsWith('AT')) return 'OK';
@@ -208,6 +209,18 @@ export class TrasportoDemo {
     if (verso === '7DF') {
       if (cmd === '0100') return ['7E8', '7E9'].map(id => this.messaggio(id, [0x41, 0x00, ...this.maschera(0)])).join('\n');
       if (cmd === '3E00') return this.messaggio('7ED', [0x7E, 0x00]);  // come sulle auto vere: risponde anche «a tutte»
+      // Modo 09 da due centraline, con le righe mescolate come sulle auto vere.
+      const m09 = {
+        '0902': [[0x49, 0x02, 0x01, ...ascii('ZFA312000L1234567')], [0x49, 0x02, 0x01, ...ascii('ZFA312000L1234567')]],
+        '0904': [[0x49, 0x04, 0x01, ...ascii('55267543AB'), 0, 0, 0, 0, 0, 0], [0x49, 0x04, 0x01, ...ascii('0090121000300'), 0, 0, 0]],
+        '0906': [[0x49, 0x06, 0x01, 0x1A, 0x2B, 0x3C, 0x4D], [0x49, 0x06, 0x01, 0x42, 0xA1, 0x83, 0x90]],
+        '090A': [[0x49, 0x0A, 0x01, ...ascii('ECM'), 0, ...ascii('-EngineControl'), 0, 0], [0x49, 0x0A, 0x01, ...ascii('FPCM'), 0, ...ascii('-FuelPumpCtrl'), 0, 0]]
+      }[cmd];
+      if (m09) {
+        const a = this.messaggio('7E8', m09[0]).split('\n'), b = this.messaggio('7EB', m09[1]).split('\n'), out = [];
+        for (let i = 0; i < Math.max(a.length, b.length); i++) { if (a[i]) out.push(a[i]); if (b[i]) out.push(b[i]); }
+        return out.join('\n');
+      }
       return 'NO DATA';
     }
     const c = CENTRALINE_DEMO[verso];

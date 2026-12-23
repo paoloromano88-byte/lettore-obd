@@ -31,6 +31,15 @@ const PAESI = [
 
 const ANNI = 'ABCDEFGHJKLMNPRSTVWXY123456789';
 
+// Mercedes-Benz: le cifre 4–6 sono la serie; la 10ª cifra NON è l'anno modello sulle auto europee.
+const SERIE_MERCEDES = {
+  '176': 'Classe A (W176, 2012–2018)', '177': 'Classe A (W177, dal 2018)', '246': 'Classe B (W246, 2011–2018)',
+  '247': 'Classe B (W247, dal 2019)', '117': 'CLA (C117, 2013–2019)', '118': 'CLA (C118, dal 2019)',
+  '156': 'GLA (X156, 2014–2020)', '204': 'Classe C (W204, 2007–2014)', '205': 'Classe C (W205, 2014–2021)',
+  '212': 'Classe E (W212, 2009–2016)', '213': 'Classe E (W213, 2016–2023)', '169': 'Classe A (W169, 2004–2012)',
+  '245': 'Classe B (W245, 2005–2011)'
+};
+
 export function decodificaVIN(vin) {
   if (!vin || vin.length !== 17) return null;
   const wmi = vin.slice(0, 3);
@@ -44,5 +53,7 @@ export function decodificaVIN(vin) {
     const limite = new Date().getFullYear() + 1;
     for (let a = 1980 + i; a <= limite; a += 30) anno = a;
   }
-  return { wmi, paese, costruttore, anno, seriale: vin.slice(11) };
+  let modello = '';
+  if (/Mercedes/.test(costruttore)) { modello = SERIE_MERCEDES[vin.slice(3, 6)] || ''; anno = null; }
+  return { wmi, paese, costruttore, anno, modello, seriale: vin.slice(11) };
 }
