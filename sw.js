@@ -1,5 +1,5 @@
 // Funzionamento offline: prima la rete (così si vede sempre la versione nuova), poi la copia salvata.
-const CACHE = 'lettore-obd-3.5.3';
+const CACHE = 'lettore-obd-3.5.4';
 const FILE = ['./', 'index.html', 'stile.css', 'manifest.webmanifest', 'icona.svg', 'icona-192.png', 'icona-512.png',
   'js/app.js', 'js/archivio.js', 'js/demo.js', 'js/dtc.js', 'js/elm.js', 'js/grafico.js', 'js/pid.js',
   'js/registro.js', 'js/trasporti.js', 'js/vin.js', 'js/mappa.js', 'js/referto.js', 'js/manutenzione.js', 'js/profili.js', 'js/rifornimenti.js', 'js/statistiche.js', 'js/salute.js', 'js/guida.js', 'js/consigli.js', 'js/preparatore.js', 'js/navigatore.js', 'js/centraline.js', 'js/controlli.js', 'js/dpf.js', 'js/esploratore.js',

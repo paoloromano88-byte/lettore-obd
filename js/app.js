@@ -1,44 +1,44 @@
 // Lettore OBD — logica principale.
-import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.5.3';
-import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.5.3';
-import { descriviDTC } from './dtc.js?v=3.5.3';
-import { decodificaVIN } from './vin.js?v=3.5.3';
-import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.5.3';
-import { TrasportoDemo } from './demo.js?v=3.5.3';
+import { registra, righeRegistro, suRegistro, svuotaRegistro, testoErrore } from './registro.js?v=3.5.4';
+import { PID, PID_SUPPORTO, pidNumerico, NOMI_PROTOCOLLO } from './pid.js?v=3.5.4';
+import { descriviDTC } from './dtc.js?v=3.5.4';
+import { decodificaVIN } from './vin.js?v=3.5.4';
+import { TrasportoBLE, TrasportoSeriale } from './trasporti.js?v=3.5.4';
+import { TrasportoDemo } from './demo.js?v=3.5.4';
 import {
   ELM, senzaDati, leggiByte, leggiByteMultipli, pidSupportati, leggiDTC, leggiFermoImmagine,
   leggiTesto09, leggiCVN, leggiVIN, leggiStato
-} from './elm.js?v=3.5.3';
-import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.5.3';
-import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.5.3';
-import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.5.3';
-import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.5.3';
+} from './elm.js?v=3.5.4';
+import { salvaViaggio, eliminaViaggio, leggiViaggio, elencoViaggi } from './archivio.js?v=3.5.4';
+import { miniGrafico, graficoCompleto, graficoTempo } from './grafico.js?v=3.5.4';
+import { mostraMappa, legenda, SCALE, mappaPunto } from './mappa.js?v=3.5.4';
+import { creaRefertoPDF, condividiPDF } from './referto.js?v=3.5.4';
 import {
   inizializzaManutenzione, disegnaManutenzione, aggiornaKmDaAuto, aggiungiKmViaggio, scadenzeVicine,
   statoVoce, datiManutenzione, kmDaRifornimento
-} from './manutenzione.js?v=3.5.3';
+} from './manutenzione.js?v=3.5.4';
 import {
   elencoAuto, autoAttiva, chiaveAuto, viaggioDellAuto, aggiungiAuto, rinominaAuto, eliminaAuto, scegliAuto,
   impostaVin, autoDaVin, datiProfili, importaProfili, BASI
-} from './profili.js?v=3.5.3';
-import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.5.3';
-import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.5.3';
-import { disegnaStatistiche } from './statistiche.js?v=3.5.3';
-import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.5.3';
-import { punteggioGuida } from './guida.js?v=3.5.3';
-import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.5.3';
-import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.5.3';
-import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.5.3';
-import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.5.3';
+} from './profili.js?v=3.5.4';
+import { inizializzaRifornimenti, disegnaRifornimenti, datiRifornimenti, trattiConsumo } from './rifornimenti.js?v=3.5.4';
+import { inizializzaNavigatore, apriMappa, chiudiMappa, puntoGPS, aggiornaNavigatore, navigazioneAttiva } from './navigatore.js?v=3.5.4';
+import { disegnaStatistiche } from './statistiche.js?v=3.5.4';
+import { MonitorSalute, valutaAvviamento } from './salute.js?v=3.5.4';
+import { punteggioGuida } from './guida.js?v=3.5.4';
+import { consiglioDTC, NOMI_URGENZA } from './consigli.js?v=3.5.4';
+import { Registrazione, confrontoConfigurazioni } from './preparatore.js?v=3.5.4';
+import { Scanner, ripristinaAdattatore } from './centraline.js?v=3.5.4';
+import { MonitorDPF, fonteTemperatura, riepilogoDPF } from './dpf.js?v=3.5.4';
 import {
   Esploratore, INTERVALLI, totaleIntervallo, numero as numeroDID, testoHex, testoLeggibile, testoNegativa, riassumiOsservazione,
   eElenco, SCALE_TEMPERATURA, leggiRisposta as rispostaDID
-} from './esploratore.js?v=3.5.3';
+} from './esploratore.js?v=3.5.4';
 import {
   verdettoRevisione, riassuntoDiagnosi, confrontaDiagnosi, aggiungiDiagnosi, aggiungiMisuraBatteria, analisiBatteria, creaICS
-} from './controlli.js?v=3.5.3';
+} from './controlli.js?v=3.5.4';
 
-export const VERSIONE = '3.5.3';
+export const VERSIONE = '3.5.4';
 const $ = id => document.getElementById(id);
 const attendi = ms => new Promise(r => setTimeout(r, ms));
 const formato = (v, dec = 0) => v.toLocaleString('it-IT', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -1422,12 +1422,20 @@ async function leggiInfoAuto(automatico) {
       const cal = await leggiTesto09(elm, '04').catch(() => '');
       const cvn = await leggiCVN(elm).catch(() => '');
       await elm.indirizza('fisico');
-      return { st, valori, vin, nome, cal, cvn };
+      // Mercedes senza contachilometri standard (PID A6): la centralina motore lo dà nel dato 2006
+      // (3 byte, km). Verificato su una Classe A W176 1.5 diesel: 213.769 km come sul cruscotto.
+      let kmMB = null;
+      if (!valori.A6 && stato.can && /^(WDD|WDB|WDC|W1K|W1N)/.test(vin)) {
+        const r = rispostaDID(await elm.comando('222006', 2000).catch(() => ''), '2006');
+        if (r && r.byte && r.byte.length === 3) { const km = numeroDID(r.byte); if (km > 0 && km < 3000000) kmMB = km; }
+      }
+      return { st, valori, vin, nome, cal, cvn, kmMB };
     });
     vinLetto = info.vin; vinDecodificato = decodificaVIN(info.vin);
     ultimeInfo = info;
     if (info.vin && trasporto && trasporto.tipo !== 'demo') controllaAutoDaVin(info.vin);
     if (info.valori.A6 && trasporto && trasporto.tipo !== 'demo') aggiornaKmDaAuto(PID.A6.f(info.valori.A6));
+    else if (info.kmMB && trasporto && trasporto.tipo !== 'demo') aggiornaKmDaAuto(info.kmMB);
     mostraSpia(info.st);
     disegnaInfoAuto(info);
   } catch (e) {
@@ -1467,7 +1475,7 @@ function righeInfo(info) {
     ['Batteria', stato.batteria ? formato(stato.batteria, 1) + ' V' : '']
     ],
     contatori: [
-    ['Contachilometri', num('A6', ' km')],
+    ['Contachilometri', num('A6', ' km') || (info.kmMB ? formato(info.kmMB, 0) + ' km (centralina motore)' : '')],
     ['Km da quando sono stati cancellati gli errori', num('31', ' km')],
     ['Tempo da quando sono stati cancellati gli errori', val('4E') != null ? durataLunga(val('4E')) : ''],
     ['Avviamenti a caldo da allora', num('30', '')],
